@@ -1,0 +1,14 @@
+.rancho-logo-completa {
+    display: block;
+    width: min(100%, 126px);
+    height: auto;
+    border-radius: 8px;
+}
+.scene-caption .rancho-logo-completa {
+    width: clamp(150px, 30vw, 290px);
+    max-width: 100%;
+}
+@media (max-width: 800px) {
+    .brand .rancho-logo-completa { width: min(100%, 74px); }
+    .scene-caption .rancho-logo-completa { width: min(100%, 155px); }
+}

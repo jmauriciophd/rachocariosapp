@@ -1,0 +1,15 @@
+/.env
+/.env.*
+!/.env.example
+/vendor/
+/public/assets/bootstrap.min.css
+/bootstrap/cache/*.php
+/storage/logs/*.log
+/storage/app/rancho-*pem
+/storage/app/rancho-dev-setup.lock
+/storage/framework/cache/data/*
+!/storage/framework/cache/data/.gitkeep
+/storage/framework/sessions/*
+!/storage/framework/sessions/.gitkeep
+/storage/framework/views/*
+!/storage/framework/views/.gitkeep

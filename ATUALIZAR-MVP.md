@@ -1,0 +1,59 @@
+# Hotel Fazenda | Atualizar o MVP
+
+Este pacote complementa o projeto Laravel já instalado. Inclui os arquivos alterados e as migrações de cadastros e do fluxo de chamados. O Laravel executa apenas as migrações pendentes.
+
+## WampServer
+
+1. Faça backup do banco MySQL, do arquivo `.env` e de `storage/app` antes de aplicar a atualização. Use uma cópia do banco para homologar primeiro. Se precisar desfazer a atualização, restaure o banco e os arquivos da mesma cópia.
+2. Extraia os arquivos na raiz do projeto Laravel, mantendo as pastas. Deixe o Apache apontando para `public`.
+3. No terminal, execute:
+
+   ```powershell
+   composer update bacon/bacon-qr-code --with-dependencies --no-dev
+   php artisan migrate --force
+   php artisan optimize:clear
+   php artisan route:list
+   ```
+
+   Se o projeto ainda estiver sem dependências ou sem `composer.lock`, rode `composer install --no-dev --optimize-autoloader` no lugar do primeiro comando. O QR usa a extensão XMLWriter do PHP. Use PHP 8.2 ou superior e mantenha `pdo_mysql`, `fileinfo` e `mbstring` habilitadas. Para fotos de 5 MB, configure o PHP com `upload_max_filesize=6M` e `post_max_size=8M` ou valores superiores. Reinicie o Apache se alterar o PHP.
+4. Preserve `public/assets/bootstrap.min.css` da instalação anterior. Caso ele ainda não exista, baixe-o uma vez com o comando a seguir. Depois da instalação, o Bootstrap, a foto de fundo e os scripts são servidos pelo Apache local.
+
+   ```powershell
+   curl.exe --fail --location https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css --output public/assets/bootstrap.min.css
+   ```
+
+## Configuração do hotel
+
+- Configure um endereço fixo acessível pelos aparelhos da equipe e pelo Wi-Fi dos hóspedes. Use esse endereço no `APP_URL` e ao gerar os QR codes. Os links assinados usam o endereço de acesso ao painel no momento da geração. Mudanças de domínio, protocolo ou chave do aplicativo exigem novos QR codes.
+- Em **Cadastros**, registre as suítes, piscinas e demais locais com a identificação usada no hotel. Abra **Ver QR code** em cada suíte e use a impressão do navegador para gerar as placas. Áreas comuns são selecionadas no chamado interno.
+- Cadastre administradores e funcionários e atribua cada operacional a um setor. A migração associa os técnicos existentes a Manutenção. As contas antigas de recepção continuam operacionais e o administrador pode definir o setor na tela de cadastros.
+- O sistema cria os setores **Manutenção** e **Governança** e os tipos iniciais de solicitação. O administrador pode criar outros tipos e decidir quais aparecem para hóspedes.
+- Use HTTPS confiável nos celulares para login da equipe e uso do microfone. O modo opcional de IA continua com envio manual do texto ou áudio e retorno em JSON. O cadastro manual funciona independentemente.
+- Faça cópias periódicas do banco MySQL e de `storage/app`, que também contém as fotos dos chamados. Guarde a chave `APP_KEY` com a configuração da instalação.
+
+## Avisos nos celulares
+
+1. Disponibilize um servidor **ntfy** na rede interna (na mesma máquina ou em outro computador da rede). Restrinja o acesso aos canais, com uma credencial de publicação para o Laravel e acesso de leitura para os funcionários dos respectivos setores.
+2. Informe a URL do servidor e o token em `.env` e limpe o cache com `php artisan optimize:clear`.
+
+   ```dotenv
+   HOTEL_NTFY_URL=https://avisos.intranet
+   HOTEL_NTFY_TOKEN=token-do-publicador
+   ```
+
+3. Em **Cadastros → Setores**, informe o nome do canal de cada equipe. Nos aparelhos, instale o app ntfy, inscreva o funcionário no canal correspondente e habilite as notificações.
+4. No Agendador de Tarefas do Windows, configure a execução de `php artisan hotel:avisos` a cada minuto, com o executável PHP do WampServer e a pasta do projeto como diretório inicial.
+5. Abra um chamado real de teste, execute o comando e confira a notificação no Android, inclusive com a tela bloqueada e o aparelho no Wi-Fi. No iPhone, mantenha a fila do painel como referência. A entrega imediata em segundo plano com ntfy no iOS depende de serviços externos.
+
+O aviso contém protocolo, local, prioridade e link para o painel. O banco mantém o registro mesmo se o serviço de avisos estiver indisponível. Uma falha de publicação é tentada novamente na próxima execução.
+
+## Roteiro de homologação
+
+1. Abra dois QR codes de suítes distintas no celular. Confira o local identificado e envie um pedido de manutenção com foto e um pedido de toalhas. Verifique protocolos diferentes, prioridade alta para manutenção e média para toalhas.
+2. Sem login, tente abrir o link de detalhes do chamado. Confirme que ele exige login.
+3. Abra um chamado interno na piscina. Com duas contas do setor, tente assumir simultaneamente. Somente uma deve conseguir. Confirme que o chamado ainda está Aguardando até o responsável iniciar.
+4. Altere prioridade e responsável como administrador. Tente definir prioridade baixa em pedido de hóspede. O sistema deve impedir.
+5. Inicie, registre um impedimento, retome e envie a resolução. Confirme que o operacional não consegue aprovar. Em **Aprovações**, devolva com motivo, envie nova solução e aprove. Confira datas, executor, aprovador e histórico.
+6. Encerre outro chamado por duplicidade, com motivo e referência a um protocolo aberto. Filtre por **Concluído** e confira a referência.
+7. No formulário do hóspede, interrompa a conexão durante um envio e confira que o texto permanece na tela. No mesmo formulário, repita o envio e confirme que é emitido apenas um protocolo.
+8. Volte à fila em outro dia e confirme que os chamados pendentes continuam aparecendo. Teste os filtros e os relatórios.

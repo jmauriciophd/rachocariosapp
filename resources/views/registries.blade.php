@@ -1,0 +1,206 @@
+@extends('layout')
+@section('title', 'Cadastros')
+@section('content')
+@php
+    $registryUser = auth()->user();
+    $sections = [
+        'funcionarios' => ['Funcionários', 'list', $employees->total()],
+        'locais' => ['Locais e QR codes', 'room', $locations->total()],
+        'setores' => ['Setores', 'settings', $sectors->count()],
+        'tipos' => ['Tipos de solicitação', 'check', $types->count()],
+    ];
+    if (!$registryUser->isAdmin()) {
+        unset($sections['locais']);
+        if (!$registryUser->allows('users.create') && !$registryUser->allows('users.edit') && !$registryUser->allows('users.disable')) unset($sections['funcionarios']);
+        if (!$registryUser->allows('settings.notifications')) unset($sections['setores']);
+        if (!$registryUser->allows('settings.categories')) unset($sections['tipos']);
+    }
+    $fallback = request()->has('locais') && isset($sections['locais']) ? 'locais' : array_key_first($sections);
+    $section = request()->query('secao', $fallback);
+    $section = is_string($section) && isset($sections[$section]) ? $section : $fallback;
+@endphp
+<header class="registry-header">
+    <h1 class="h2 mb-1">Cadastros</h1>
+    <p class="text-secondary mb-0">Gerencie a equipe e organize os locais e serviços do hotel.</p>
+</header>
+<nav class="registry-nav" aria-label="Seções de cadastros">
+    @foreach($sections as $key => [$label, $icon, $count])
+        <a class="registry-link" href="{{ route('registries.index', ['secao' => $key]) }}" @if($section === $key) aria-current="page" @endif>
+            @include('icon', ['icon' => $icon])
+            <span>{{ $label }}</span>
+            <span class="registry-count">{{ $count }}</span>
+        </a>
+    @endforeach
+</nav>
+<div class="registry-page">
+    @if($section === 'funcionarios')
+    <section class="registry-section" aria-labelledby="employees-heading">
+        @if($registryUser->allows('users.create'))
+        <div class="surface registry-form p-3 p-md-4">
+            <h2 class="h5 mb-3" id="employees-heading">Novo funcionário</h2>
+            <form method="post" action="{{ route('registries.employee') }}" class="d-grid gap-2">
+                @csrf
+                <label for="name">Nome</label>
+                <input class="form-control" id="name" name="name" value="{{ old('name') }}" maxlength="100" required>
+                <label for="email">E-mail de acesso</label>
+                <input class="form-control" id="email" name="email" type="email" value="{{ old('email') }}" maxlength="190" required>
+                <label for="phone">Celular (opcional)</label>
+                <input class="form-control" id="phone" name="phone" type="tel" value="{{ old('phone') }}" maxlength="25">
+                <label for="role">Perfil</label>
+                <select class="form-select" id="role" name="role" required>
+                    <option value="">Selecione</option>
+                    @foreach(\App\Models\User::ROLES as $key => $label)
+                        @continue(!$registryUser->isAdmin() && !in_array($key, ['recepcao', 'tecnico']))
+                        <option value="{{ $key }}" @selected(old('role') === $key)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <label for="sector_id">Setor (obrigatório para o operacional)</label>
+                <select class="form-select" id="sector_id" name="sector_id">
+                    <option value="">Selecione</option>
+                    @foreach($sectors as $sector)<option value="{{ $sector->id }}" @selected((string) old('sector_id') === (string) $sector->id)>{{ $sector->name }}</option>@endforeach
+                </select>
+                <label for="password">Senha (mínimo 12 caracteres)</label>
+                <input class="form-control" id="password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+                <label for="password_confirmation">Confirme a senha</label>
+                <input class="form-control" id="password_confirmation" name="password_confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+                <button class="btn btn-primary mt-2">Cadastrar funcionário</button>
+            </form>
+        </div>
+        @endif
+        <div class="surface registry-results p-3 p-md-4">
+            <h2 class="h5" @unless($registryUser->allows('users.create')) id="employees-heading" @endunless>Funcionários cadastrados</h2>
+            <ul class="list-group list-group-flush">
+                @forelse($employees as $employee)
+                    <li class="list-group-item">
+                        <strong>{{ $employee->name }}</strong> · {{ \App\Models\User::ROLES[$employee->role] }}
+                        <div class="small text-break">{{ $employee->email }} @if($employee->phone) · {{ $employee->phone }} @endif</div>
+                        @if($registryUser->allows('users.edit') && (!$employee->isAdmin() || $registryUser->id === $employee->id))
+                        <form method="post" action="{{ route('operations.employee', $employee) }}" class="row g-2 mt-1">@csrf
+                            <label class="col-md-5">Nome<input class="form-control" name="name" value="{{ $employee->name }}" maxlength="100" required></label>
+                            <label class="col-md-5">E-mail<input class="form-control" name="email" type="email" value="{{ $employee->email }}" maxlength="190" required></label>
+                            <div><button class="btn btn-sm btn-outline-primary">Salvar dados</button></div>
+                        </form>
+                        @endif
+                        @if($registryUser->allows('users.disable') && !$employee->isAdmin() && $registryUser->id !== $employee->id)
+                        <form method="post" action="{{ route('operations.employee.active', $employee) }}" class="mt-2">@csrf
+                            <button class="btn btn-sm btn-outline-secondary" name="active" value="{{ $employee->active ? 0 : 1 }}">{{ $employee->active ? 'Desativar conta' : 'Reativar conta' }}</button>
+                        </form>
+                        @endif
+                        @if($registryUser->allows('users.edit') && ($registryUser->isAdmin() || !$employee->isAdmin()))
+                        <form method="post" action="{{ route('registries.employee-sector', $employee) }}" class="d-flex flex-wrap gap-2 mt-2">@csrf
+                            <label class="visually-hidden" for="employee-sector-{{ $employee->id }}">Setor de {{ $employee->name }}</label>
+                            <select class="form-select w-auto" id="employee-sector-{{ $employee->id }}" name="sector_id" required>
+                                <option value="">Sem setor</option>
+                                @foreach($sectors as $sector)<option value="{{ $sector->id }}" @selected((int) $employee->sector_id === $sector->id)>{{ $sector->name }}</option>@endforeach
+                            </select>
+                            <button class="btn btn-sm btn-outline-primary">Salvar setor</button>
+                        </form>
+                        @endif
+                    </li>
+                @empty
+                    <li class="list-group-item">Nenhum funcionário cadastrado.</li>
+                @endforelse
+            </ul>
+            {{ $employees->links('pagination::bootstrap-5') }}
+        </div>
+    </section>
+    @endif
+    @if($section === 'locais')
+    <section class="registry-section" aria-labelledby="locations-heading">
+        <div class="surface registry-form p-3 p-md-4">
+            <h2 class="h5 mb-3" id="locations-heading">Novo local</h2>
+            <form method="post" action="{{ route('registries.location') }}" class="d-grid gap-2">
+                @csrf
+                <label for="location_name">Nome ou identificação</label>
+                <input class="form-control" id="location_name" name="location_name" value="{{ old('location_name') }}" maxlength="100" placeholder="Suíte 25 ou Piscina infantil" required>
+                <label for="type">Tipo de local</label>
+                <select class="form-select" id="type" name="type" required>
+                    <option value="">Selecione</option>
+                    @foreach(\App\Models\HotelLocation::TYPES as $key => [$label, $area])
+                        <option value="{{ $key }}" @selected(old('type') === $key)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <button class="btn btn-primary mt-2">Cadastrar local</button>
+            </form>
+        </div>
+        <div class="surface registry-results p-3 p-md-4">
+            <h2 class="h5">Locais cadastrados</h2>
+            <ul class="list-group list-group-flush">
+                @forelse($locations as $location)
+                    <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span>{{ $location->name }} · {{ \App\Models\HotelLocation::TYPES[$location->type][0] }}</span>
+                        @if($location->area === 'suites')<a class="btn btn-sm btn-outline-primary" href="{{ route('registries.qr', $location) }}">Ver QR code</a>@endif
+                    </li>
+                @empty
+                    <li class="list-group-item">Nenhum local cadastrado.</li>
+                @endforelse
+            </ul>
+            {{ $locations->links('pagination::bootstrap-5') }}
+        </div>
+    </section>
+    @endif
+    @if($section === 'setores')
+    <section class="registry-section" aria-labelledby="sectors-heading">
+        <div class="surface p-3 p-md-4">
+            <h2 class="h5 mb-3" id="sectors-heading">Novo setor</h2>
+            <form method="post" action="{{ route('registries.sector') }}" class="d-grid gap-2 mb-3">@csrf
+                <label for="sector-name">Nome do setor</label>
+                <input class="form-control" id="sector-name" name="name" value="{{ old('name') }}" maxlength="100" required>
+                <button class="btn btn-primary">Cadastrar setor</button>
+            </form>
+        </div>
+        @if($registryUser->allows('settings.notifications'))
+        <div class="surface registry-results p-3 p-md-4">
+            <h2 class="h5" @unless($registryUser->isAdmin()) id="sectors-heading" @endunless>Canais de avisos por setor</h2>
+            @foreach($sectors as $sector)
+                <form method="post" action="{{ route('registries.topic', $sector) }}" class="border-top pt-3 mt-3">@csrf
+                    <label class="form-label" for="topic-{{ $sector->id }}">Canal ntfy · {{ $sector->name }}</label>
+                    <div class="d-flex gap-2">
+                        <input class="form-control" id="topic-{{ $sector->id }}" name="notification_topic" value="{{ $sector->notification_topic }}" maxlength="64" placeholder="Opcional">
+                        <button class="btn btn-outline-primary">Salvar</button>
+                    </div>
+                </form>
+            @endforeach
+        </div>
+        @endif
+    </section>
+    @endif
+
+    @if($section === 'tipos')
+    <section class="registry-section" aria-labelledby="types-heading">
+        <div class="surface p-3 p-md-4">
+            <h2 class="h5 mb-3" id="types-heading">Novo tipo de solicitação</h2>
+            @if($registryUser->allows('settings.categories'))
+            <form method="post" action="{{ route('registries.type') }}" class="d-grid gap-2 mb-3">@csrf
+                <label for="type-name">Nome do serviço</label>
+                <input class="form-control" id="type-name" name="name" value="{{ old('name') }}" maxlength="100" required>
+                <label for="type-sector">Setor responsável</label>
+                <select class="form-select" id="type-sector" name="sector_id" required>
+                    <option value="">Selecione</option>
+                    @foreach($sectors as $sector)<option value="{{ $sector->id }}" @selected((string) old('sector_id') === (string) $sector->id)>{{ $sector->name }}</option>@endforeach
+                </select>
+                <label for="type-priority">Disponibilidade no formulário do hóspede</label>
+                <select class="form-select" id="type-priority" name="guest_priority">
+                    <option value="">Somente equipe interna</option>
+                    <option value="alta" @selected(old('guest_priority') === 'alta')>Habilitar com prioridade alta</option>
+                </select>
+                <button class="btn btn-primary">Cadastrar serviço</button>
+            </form>
+            @endif
+        </div>
+        <div class="surface registry-results p-3 p-md-4">
+            <h2 class="h5">Tipos cadastrados</h2>
+            <ul class="list-group list-group-flush">
+                @forelse($types as $type)
+                    <li class="list-group-item px-0">{{ $type->name }} · {{ $type->sector->name }}
+                        <div class="small text-secondary">{{ $type->guest_priority ? 'Hóspede · Alta prioridade' : 'Somente equipe interna' }}</div>
+                    </li>
+                @empty
+                    <li class="list-group-item">Nenhum tipo cadastrado.</li>
+                @endforelse
+            </ul>
+        </div>
+    </section>
+    @endif
+</div>
+@endsection

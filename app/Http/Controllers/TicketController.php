@@ -1,0 +1,484 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelLocation;
+use App\Models\Ticket;
+use App\Models\RequestType;
+use App\Models\Sector;
+use App\Models\User;
+use App\Services\TicketOpening;
+use App\Services\Operations;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class TicketController
+{
+    private function filtered(Request $request): Builder
+    {
+        $filters = $request->validate([
+            'q' => 'nullable|string|max:100',
+            'quick' => 'nullable|in:meus,livres,atrasados,hoje,hospedes',
+            'sector_id' => 'nullable|integer|exists:sectors,id',
+            'assignee_id' => 'nullable|integer|exists:users,id',
+            'status' => ['nullable', Rule::in(array_keys(Ticket::statuses()))],
+            'priority' => ['nullable', Rule::in(array_keys(Ticket::PRIORITIES))],
+            'area' => ['nullable', Rule::in(array_keys(Ticket::AREAS))],
+            'occupancy' => ['nullable', Rule::in(array_keys(Ticket::OCCUPANCY))],
+            'location' => 'nullable|string|max:100',
+            'important' => 'nullable|boolean',
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
+        ]);
+
+        $query = Ticket::visibleTo($request->user());
+        foreach (['status', 'priority', 'area', 'occupancy', 'location', 'important', 'sector_id', 'assignee_id'] as $field) {
+            if (isset($filters[$field])) {
+                $query->where($field, $filters[$field]);
+            }
+        }
+        if (isset($filters['from'])) {
+            $query->whereDate('created_at', '>=', $filters['from']);
+        }
+        if (isset($filters['to'])) {
+            $query->whereDate('created_at', '<=', $filters['to']);
+        }
+        if (!empty($filters['q'])) {
+            $term = $filters['q'];
+            $query->where(function (Builder $nested) use ($term) {
+                if (preg_match('/^#?([0-9]{1,16})$/', $term, $matches)) {
+                    $nested->where('id', (int) $matches[1]);
+                    return;
+                }
+                foreach (['title', 'location', 'description'] as $column) {
+                    $nested->orWhere($column, 'like', '%'.$term.'%');
+                }
+            });
+        }
+        match ($filters['quick'] ?? null) {
+            'meus' => $query->where('assignee_id', $request->user()->id),
+            'livres' => $query->whereNull('assignee_id')->where('status', 'aguardando'),
+            'atrasados' => $query->where('due_at', '<', now())->where('status', '!=', 'concluida'),
+            'hoje' => $query->whereDate('created_at', today()),
+            'hospedes' => $query->where('origin', 'hospede'),
+            default => null,
+        };
+        return $query;
+    }
+
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        if ($request->routeIs('tickets.all')) {
+            abort_unless($user->allows('tickets.all'), 403);
+        }
+        if ($request->routeIs('tickets.mine') || ($request->routeIs('tickets.index') && $user->role === 'tecnico')) {
+            $request->merge(['quick' => $request->input('quick') === 'atrasados' ? 'atrasados' : 'meus']);
+        }
+        if ($request->routeIs('tickets.approvals')) {
+            abort_unless($user->allows('tickets.close'), 403);
+            $request->merge(['status' => 'resolvida']);
+        }
+        $query = $this->filtered($request);
+        $mine = $request->routeIs('tickets.mine') || ($request->routeIs('tickets.index') && $user->role === 'tecnico');
+        if ($mine) {
+            $query->where('assignee_id', $user->id);
+        }
+        if (!$request->filled('status') && !$request->filled('q') && !$request->boolean('all')) {
+            $query->where('status', '!=', 'concluida');
+        }
+        $tickets = $query->with(['assignee', 'sector'])
+            ->orderByRaw("CASE priority WHEN 'critica' THEN 0 WHEN 'alta' THEN 1 WHEN 'media' THEN 2 ELSE 3 END")
+            ->orderByRaw("CASE origin WHEN 'hospede' THEN 0 ELSE 1 END")
+            ->oldest()->orderBy('id')->paginate(20)->withQueryString();
+        $visible = Ticket::visibleTo($user)->when($mine, fn ($q) => $q->where('assignee_id', $user->id))->where('status', '!=', 'concluida');
+        $counts = $visible->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
+
+        return view('index', compact('tickets', 'counts', 'mine') + $this->filterOptions());
+    }
+
+    private function filterOptions(): array
+    {
+        return [
+            'sectors' => Sector::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'employees' => User::query()->orderBy('name')->pluck('name', 'id')->all(),
+        ];
+    }
+
+    public function report(Request $request)
+    {
+        abort_unless($request->user()->allows($request->routeIs('tickets.pdf') ? 'reports.export' : 'reports.read'), 403);
+        $query = $this->filtered($request);
+        $counts = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
+        $overdue = (clone $query)->where('status', '!=', 'concluida')->where('due_at', '<', now())->count();
+        $hours = DB::table('ticket_events')
+            ->join('users', 'users.id', '=', 'ticket_events.user_id')
+            ->whereIn('ticket_id', (clone $query)->select('tickets.id'))
+            ->where('minutes', '>', 0)
+            ->selectRaw('users.name, SUM(minutes) AS total')
+            ->groupBy('users.id', 'users.name')->orderBy('users.name')->get();
+        if ($request->routeIs('tickets.pdf')) {
+            $pdf = new \Dompdf\Dompdf(['isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans']);
+            $pdf->loadHtml(view('report-pdf', compact('counts', 'overdue', 'hours'))->render(), 'UTF-8');
+            $pdf->setPaper('A4');
+            $pdf->render();
+            return response($pdf->output(), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="relatorio-manutencao.pdf"',
+            ]);
+        }
+        return view('report', compact('counts', 'overdue', 'hours') + $this->filterOptions());
+    }
+
+    public function export(Request $request)
+    {
+        abort_unless($request->user()->allows('tickets.all') && $request->user()->allows('reports.export'), 403);
+        $query = $this->filtered($request);
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            $cell = fn (?string $value) => preg_match('/^[\s]*[=+@-]|^[\t\r\n]/', $value ?? '') ? "'".$value : $value;
+            fputcsv($out, ['Protocolo', 'Título', 'Status', 'Prioridade', 'Responsável', 'Abertura'], ';', '"', '');
+            $labels = Ticket::statuses();
+            foreach ($query->with('assignee')->lazyById() as $ticket) {
+                fputcsv($out, [$ticket->id, $cell($ticket->title), $labels[$ticket->status],
+                    Ticket::PRIORITIES[$ticket->priority], $cell($ticket->assignee?->name),
+                    $ticket->created_at->format('d/m/Y H:i')], ';', '"', '');
+            }
+            fclose($out);
+        }, 'chamados.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function create(Request $request)
+    {
+        abort_unless($request->user()->allows('tickets.create'), 403);
+        if ($request->user()->role === 'recepcao' || $request->routeIs('tickets.intake')) {
+            return view('ticket-intake');
+        }
+        return view('create', [
+            'locations' => HotelLocation::query()->orderBy('name')->get(),
+            'types' => RequestType::query()->orderBy('name')->get(),
+        ]);
+    }
+
+    public function store(Request $request, TicketOpening $opening, ?\Illuminate\Http\UploadedFile $reviewedPhoto = null)
+    {
+        $user = $request->user();
+        abort_unless($user->allows('tickets.create'), 403);
+        if ($user->role === 'recepcao' || $request->routeIs('assistant.confirm', 'tickets.intake.store')) {
+            $data = $request->validate([
+                'title' => 'required|string|max:150', 'description' => 'required|string|max:2000',
+                'submission_key' => 'nullable|uuid',
+                'queue_user' => 'required_with:submission_key|nullable|integer|in:'.$user->id,
+                'photo' => $user->role === 'recepcao' ? 'prohibited' : 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+            ]);
+            $ticket = new Ticket([
+                'title' => $data['title'], 'description' => $data['description'], 'area' => 'comum',
+                'location' => 'A definir', 'category' => 'outros', 'priority' => 'media', 'occupancy' => 'na',
+            ]);
+            $ticket->user_id = $user->id;
+            $ticket->sector_id = $user->sector_id ?? Sector::query()->orderBy('id')->value('id');
+            $ticket->triage_required = true;
+            $ticket->submission_key = $data['submission_key'] ?? null;
+            return $this->created($request, $opening->create($ticket, null, $user->role === 'recepcao' ? null : ($reviewedPhoto ?? $request->file('photo'))));
+        }
+
+        $locationId = $request->validate([
+            'hotel_location_id' => 'nullable|integer|exists:hotel_locations,id',
+            'submission_key' => 'nullable|uuid',
+            'queue_user' => 'required_with:submission_key|nullable|integer|in:'.$request->user()->id,
+        ])['hotel_location_id'] ?? null;
+
+        if ($locationId !== null) {
+            $location = HotelLocation::query()->findOrFail($locationId);
+            $request->merge(['area' => $location->area, 'location' => $location->name]);
+        }
+
+        $data = $request->validate([
+            'area' => ['required', Rule::in(array_keys(Ticket::AREAS))],
+            'location' => 'required|string|max:100',
+            'category' => ['required', Rule::in(array_keys(Ticket::categories()))],
+            'title' => 'required|string|max:150',
+            'description' => 'required|string|max:2000',
+            'request_type_id' => 'required|integer|exists:request_types,id',
+            'photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+            'priority' => ['required', Rule::in(array_keys(Ticket::PRIORITIES))],
+            'occupancy' => ['required_if:area,suites', 'nullable', Rule::in(['ocupado', 'livre'])],
+            'important' => 'nullable|boolean',
+            'due_at' => 'nullable|date_format:Y-m-d\TH:i',
+        ]);
+        $data['occupancy'] = $data['area'] === 'suites' ? $data['occupancy'] : 'na';
+        $ticket = new Ticket($data);
+        $ticket->hotel_location_id = $locationId;
+        $ticket->user_id = $request->user()->id;
+        $ticket->submission_key = $request->input('submission_key');
+        $type = RequestType::query()->findOrFail($data['request_type_id']);
+        $ticket = $opening->create($ticket, $type, $request->file('photo'));
+
+        return $this->created($request, $ticket);
+    }
+
+    private function created(Request $request, Ticket $ticket)
+    {
+        $destination = Ticket::visibleTo($request->user())->whereKey($ticket->id)->exists()
+            ? 'tickets.show' : 'tickets.receipt';
+        if ($request->routeIs('api.offline.store', 'assistant.confirm') || $request->expectsJson()) {
+            return response()->json(['id' => $ticket->id, 'url' => route($destination, $ticket)], 201);
+        }
+        return redirect()->route($destination, $ticket)->with('success', 'Chamado registrado.');
+    }
+
+    public function receipt(Request $request, Ticket $ticket)
+    {
+        abort_unless((int) $ticket->user_id === $request->user()->id, 404);
+        return view('ticket-receipt', compact('ticket'));
+    }
+
+    public function show(Request $request, Ticket $ticket)
+    {
+        $this->ensureVisible($request, $ticket);
+        $ticket->load(['assignee', 'events.author', 'requester', 'approver', 'sector', 'requestType']);
+        $available = $request->user()->managesSector($ticket)
+            ? User::query()->where('active', true)->whereNotIn('role', ['recepcao'])->orderBy('name')->get()
+            : collect();
+        $sectors = Sector::orderBy('name')->get();
+
+        return view('show', compact('ticket', 'available', 'sectors'));
+    }
+
+    public function photo(Request $request, Ticket $ticket)
+    {
+        $this->ensureVisible($request, $ticket);
+        abort_unless($ticket->photo_path && Storage::disk('local')->exists($ticket->photo_path), 404);
+
+        return Storage::disk('local')->response($ticket->photo_path, null, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function attachment(Request $request, Ticket $ticket, int $event)
+    {
+        $this->ensureVisible($request, $ticket);
+        $path = $ticket->events()->findOrFail($event)->attachment_path;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+        return Storage::disk('local')->download($path);
+    }
+
+    private function ensureVisible(Request $request, Ticket $ticket): void
+    {
+        abort_unless(Ticket::visibleTo($request->user())->whereKey($ticket->id)->exists(), 404);
+    }
+
+    public function archive(Request $request, Ticket $ticket)
+    {
+        abort_unless($request->user()->allows('tickets.delete') && $request->user()->managesSector($ticket), 403);
+        DB::transaction(function () use ($request, $ticket) {
+            $locked = Ticket::query()->lockForUpdate()->findOrFail($ticket->id);
+            abort_unless($request->user()->managesSector($locked), 403);
+            Operations::audit($request->user(), 'ticket.archive', $locked->id);
+            $locked->delete();
+        });
+        return redirect()->route('tickets.index')->with('success', 'Chamado arquivado.');
+    }
+
+    public function update(Request $request, Ticket $ticket)
+    {
+        $user = $request->user();
+        $this->ensureVisible($request, $ticket);
+        $details = route('tickets.show', $request->boolean('modal')
+            ? ['ticket' => $ticket, 'modal' => 1]
+            : ['ticket' => $ticket]);
+        try {
+            $data = $request->validate([
+                'action' => 'required|in:assumir,iniciar,aguardar,resolver,anotar,prazo,prioridade,atribuir,aprovar,devolver,duplicidade,triagem,reabrir,editar',
+                'note' => 'required_if:action,aguardar,resolver,anotar,devolver,duplicidade,reabrir|nullable|string|max:2000',
+                'minutes' => 'nullable|integer|min:0|max:10080',
+                'due_at' => 'required_if:action,prazo|nullable|date_format:Y-m-d\TH:i',
+                'priority' => 'required_if:action,prioridade,triagem|nullable|in:alta,media,baixa,critica',
+                'assignee_id' => 'required_if:action,atribuir,triagem|nullable|integer|exists:users,id',
+                'duplicate_of_id' => 'required_if:action,duplicidade|nullable|integer|exists:tickets,id',
+                'title' => 'required_if:action,editar|nullable|string|max:150',
+                'description' => 'required_if:action,editar|nullable|string|max:2000',
+                'sector_id' => 'required_if:action,triagem|nullable|integer|exists:sectors,id',
+                'category' => ['required_if:action,triagem', 'nullable', Rule::in(array_keys(Ticket::categories()))],
+                'complexity' => 'required_if:action,triagem|nullable|in:baixa,media,alta',
+                'initial_status' => 'required_if:action,triagem|nullable|in:aguardando,andamento',
+                'submission_key' => 'nullable|uuid',
+                'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
+            ]);
+        } catch (ValidationException $exception) {
+            throw $exception->redirectTo($details);
+        }
+
+
+        $attachmentPath = null;
+        try {
+            DB::transaction(function () use ($ticket, $user, $data, $request, &$attachmentPath) {
+                $current = Ticket::visibleTo($user)->lockForUpdate()->findOrFail($ticket->id);
+                $before = $current->only(['priority', 'status', 'due_at', 'assignee_id', 'sector_id', 'category', 'complexity', 'triage_required', 'title', 'description']);
+                $action = $data['action'];
+                abort_if($request->routeIs('api.offline.update') && ($action !== 'anotar' || empty($data['submission_key'])), 403);
+                $permission = match ($action) {
+                    'prazo' => 'tickets.deadline', 'prioridade' => 'tickets.priority',
+                    'atribuir', 'triagem' => 'tickets.assign',
+                    'aprovar', 'duplicidade' => 'tickets.close', 'devolver' => 'tickets.status',
+                    'reabrir' => 'tickets.reopen', default => 'tickets.edit',
+                };
+                abort_unless($user->allows($permission), 403);
+                if ($action === 'assumir') {
+                    abort_unless($user->canClaim($current), 403);
+                    abort_if($current->assignee_id || $current->status !== 'aguardando', 409, 'A tarefa já foi atribuída ou mudou de etapa.');
+                } elseif ($permission !== 'tickets.edit') {
+                    abort_unless($user->managesSector($current), 403);
+                } elseif ($action === 'editar') {
+                    abort_unless($user->managesSector($current) || (int) $current->assignee_id === $user->id ||
+                        ($current->triage_required && (int) $current->user_id === $user->id && $user->role === 'recepcao'), 403);
+                } else {
+                    abort_unless((int) $current->assignee_id === (int) $user->id, 403);
+                }
+                if (!empty($data['submission_key']) && $current->events()->where('submission_key', $data['submission_key'])->where('user_id', $user->id)->exists()) {
+                    return;
+                }
+                abort_if($current->status === 'concluida' && $action !== 'reabrir', 409, 'O chamado já foi encerrado.');
+                abort_if($current->triage_required && !in_array($action, ['triagem', 'editar'], true), 409, 'Conclua a triagem antes de executar o chamado.');
+
+                $note = $data['note'] ?? null;
+                switch ($action) {
+                    case 'editar':
+                        $current->fill(['title' => $data['title'], 'description' => $data['description']]);
+                        break;
+                    case 'reabrir':
+                        abort_unless($current->status === 'concluida', 409);
+                        $current->status = $current->assignee_id ? 'andamento' : 'aguardando';
+                        $current->completed_at = $current->approved_at = $current->approved_by = $current->resolved_at = $current->duplicate_of_id = null;
+                        break;
+                    case 'triagem':
+                        abort_unless($current->triage_required && $user->allows('tickets.priority') &&
+                            $user->allows('tickets.deadline') && $user->allows('tickets.status') && $user->allows('tickets.edit'), 403);
+                        abort_unless($user->allows('tickets.all') || (int) $data['sector_id'] === (int) $user->sector_id, 403);
+                        abort_if($current->origin === 'hospede' && !in_array($data['priority'], ['alta', 'critica'], true), 422, 'Pedidos de hóspedes têm prioridade mínima alta.');
+                        $current->sector_id = $data['sector_id'];
+                        if ($current->requestType && (int) $current->requestType->sector_id !== (int) $data['sector_id']) {
+                            $current->request_type_id = null;
+                        }
+                        $hours = Operations::rules('sla')[$data['priority']] ?? null;
+                        $deadline = $data['due_at'] ?? ($hours ? now()->addHours((int) $hours) : null);
+                        if (!$deadline) {
+                            throw ValidationException::withMessages(['due_at' => 'Informe um prazo ou configure um SLA para esta prioridade.'])->redirectTo(route('tickets.show', $current));
+                        }
+                        $current->fill(['category' => $data['category'], 'priority' => $data['priority'], 'due_at' => $deadline]);
+                        $current->complexity = $data['complexity'];
+                        $current->status = $data['initial_status'];
+                        $current->triage_required = false;
+                        if ($current->status === 'andamento') {
+                            $current->started_at ??= now();
+                        }
+                        // A triagem e a atribuição são concluídas na mesma transação.
+                    case 'atribuir':
+                        abort_unless(in_array($current->status, ['aguardando', 'andamento'], true), 409);
+                        $employee = User::query()->where('active', true)->findOrFail($data['assignee_id']);
+                        abort_unless($employee->role !== 'recepcao' && $employee->allows('tickets.edit') &&
+                            (int) $employee->sector_id === (int) $current->sector_id, 422, 'Selecione um colaborador ativo do setor com permissão de execução.');
+                        $note = ($current->assignee?->name ?? 'Sem responsável').' → '.$employee->name;
+                        $current->assignee_id = $employee->id;
+                        $current->claimed_at = now();
+                        Operations::notify($current, [$employee->id], 'Chamado atribuído a você');
+                        break;
+                    case 'assumir':
+                        $current->assignee_id = $user->id;
+                        $current->claimed_at = now();
+                        break;
+                    case 'iniciar':
+                        abort_unless($current->status === 'aguardando', 409);
+                        $current->status = 'andamento';
+                        $current->started_at ??= now();
+                        break;
+                    case 'aguardar':
+                        abort_unless($current->status === 'andamento', 409);
+                        $current->status = 'aguardando';
+                        break;
+                    case 'resolver':
+                        abort_unless($current->status === 'andamento', 409);
+                        $current->status = 'resolvida';
+                        $current->resolved_at = now();
+                        break;
+                    case 'aprovar':
+                        abort_unless($current->status === 'resolvida', 409);
+                        $current->status = 'concluida';
+                        $current->approved_by = $user->id;
+                        $current->approved_at = $current->completed_at = now();
+                        break;
+                    case 'devolver':
+                        abort_unless($current->status === 'resolvida', 409);
+                        $current->status = 'andamento';
+                        $current->resolved_at = null;
+                        break;
+                    case 'duplicidade':
+                        $referenceId = (int) $data['duplicate_of_id'];
+                        abort_if($referenceId === $current->id, 422, 'Informe o protocolo de outro chamado.');
+                        $reference = Ticket::visibleTo($user)->lockForUpdate()->findOrFail($referenceId);
+                        abort_if($reference->status === 'concluida', 422, 'O chamado de referência precisa estar aberto.');
+                        $current->status = 'concluida';
+                        $current->duplicate_of_id = $reference->id;
+                        $current->completed_at = now();
+                        $note = 'Referência #'.$reference->id.' · '.$note;
+                        break;
+                    case 'prioridade':
+                        abort_if($current->origin === 'hospede' && !in_array($data['priority'], ['alta', 'critica'], true), 422, 'Pedidos de hóspedes têm prioridade mínima alta.');
+                        $note = Ticket::PRIORITIES[$current->priority].' → '.Ticket::PRIORITIES[$data['priority']];
+                        $current->priority = $data['priority'];
+                        break;
+                    case 'prazo':
+                        $current->due_at = $data['due_at'];
+                        $note = $current->due_at->format('d/m/Y H:i');
+                        break;
+                    case 'anotar':
+                        abort_if($current->status === 'resolvida', 409);
+                        break;
+                }
+
+                $labels = [
+                    'assumir' => 'Chamado assumido', 'atribuir' => 'Responsável atualizado', 'iniciar' => 'Atendimento iniciado',
+                    'aguardar' => 'Colocado em espera', 'resolver' => 'Resolução informada', 'anotar' => 'Atualização registrada',
+                    'aprovar' => 'Conclusão aprovada', 'devolver' => 'Devolvido para correção', 'duplicidade' => 'Encerrado por duplicidade',
+                    'prioridade' => 'Prioridade alterada', 'prazo' => 'Prazo alterado',
+                    'triagem' => 'Triagem concluída e responsável definido', 'reabrir' => 'Chamado reaberto', 'editar' => 'Chamado editado',
+                ];
+                $current->save();
+                if ($request->hasFile('attachment')) {
+                    abort_unless($action === 'anotar', 422);
+                    $attachmentPath = $request->file('attachment')->store('andamentos', 'local');
+                    if (!$attachmentPath) {
+                        throw new \RuntimeException('Falha ao armazenar o anexo.');
+                    }
+                }
+                $event = $current->events()->make([
+                    'user_id' => $user->id, 'action' => $labels[$action], 'note' => $note,
+                    'minutes' => in_array($action, ['anotar', 'resolver', 'aguardar'], true) ? ($data['minutes'] ?? 0) : 0,
+                ]);
+                $event->submission_key = $data['submission_key'] ?? null;
+                $event->attachment_path = $attachmentPath;
+                $event->save();
+                $changed = $current->getChanges();
+                $fields = array_intersect_key($before, $changed);
+                Operations::audit($user, 'ticket.'.$action, $current->id, [
+                    'before' => $fields, 'after' => $current->only(array_keys($fields)), 'event' => $event->id,
+                ]);
+            });
+        } catch (\Throwable $error) {
+            if ($attachmentPath) {
+                Storage::disk('local')->delete($attachmentPath);
+            }
+            throw $error;
+        }
+
+        if ($request->routeIs('api.offline.update', 'assistant.confirm') || $request->expectsJson()) {
+            return response()->json(['id' => $ticket->id, 'url' => route('tickets.show', $ticket)]);
+        }
+        return redirect()->to($details)->with('success', 'Atualização registrada.');
+    }
+}

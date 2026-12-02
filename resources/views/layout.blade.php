@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title', 'Chamados') · Rancho dos Canários</title>
+    <meta name="theme-color" content="#204b42">
+    <link rel="manifest" href="{{ asset('rancho.webmanifest') }}?v=marca-completa">
+    <link rel="apple-touch-icon" href="{{ asset('assets/rancho-marca-192.png') }}">
+    <script defer src="{{ asset('assets/rancho-app.js') }}" data-worker="{{ asset('rancho-sw.js') }}"></script>
+    <link rel="stylesheet" href="{{ asset('assets/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/hotel.css') }}?v={{ filemtime(public_path('assets/hotel.css')) }}">
+    <link rel="stylesheet" href="{{ asset('assets/painel-rancho.css') }}?v={{ filemtime(public_path('assets/painel-rancho.css')) }}">
+    @auth
+        @if(auth()->user()->isAdmin())
+            <script defer src="{{ asset('assets/alertas-rancho.js') }}"></script>
+        @endif
+    @endauth
+<link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}?v=marca-completa">
+<link rel="stylesheet" href="{{ asset('assets/logo-rancho-completa.css') }}">
+</head>
+<body class="@yield('bodyClass', 'dashboard')">
+    @hasSection('public')
+        @yield('public')
+    @else
+        <aside class="sidebar">
+            <a class="brand" href="{{ route('tickets.index') }}">@include('rancho-mark')</a>
+            <nav aria-label="Principal">
+                @if(auth()->user()->allows('reports.dashboard'))
+                    <a class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}" href="{{ route('admin.dashboard') }}">@include('icon', ['icon' => 'dashboard']) <span>Visão geral</span></a>
+                @endif
+                <a class="nav-link" href="{{ route('tickets.mine') }}">@include('icon', ['icon' => 'list']) <span>Meus chamados</span></a>
+                @if(auth()->user()->allows('tickets.all'))
+                    <a class="nav-link" href="{{ route('tickets.all') }}">@include('icon', ['icon' => 'list']) <span>Todos os chamados</span></a>
+                @elseif(auth()->user()->role !== 'tecnico')
+                    <a class="nav-link" href="{{ route('tickets.index') }}">@include('icon', ['icon' => 'list']) <span>Chamados</span></a>
+                @endif
+                <a class="nav-link" href="{{ route('assistant.index') }}">@include('icon', ['icon' => 'person']) <span>Atendente IA</span></a>
+                @if(auth()->user()->allows('tickets.close'))
+                    <a class="nav-link" href="{{ route('tickets.approvals') }}">@include('icon', ['icon' => 'check']) <span>Aprovações</span></a>
+                @endif
+                @if(auth()->user()->allows('reports.read'))
+                    <a class="nav-link" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) <span>Relatório</span></a>
+                @endif
+                @if(auth()->user()->allows('settings.categories') || auth()->user()->allows('settings.status') || auth()->user()->allows('settings.sla'))
+                    <a class="nav-link" href="{{ route('operations.rules') }}"><span>Regras operacionais</span></a>
+                @endif
+                @if(auth()->user()->canAccessRegistry())
+                    <a class="nav-link" href="{{ route('registries.index') }}">@include('icon', ['icon' => 'settings']) <span>Cadastros</span></a>
+                    @if(auth()->user()->isAdmin() && auth()->user()->allows('users.roles'))<a class="nav-link" href="{{ route('operations.permissions') }}"><span>Permissões</span></a>@endif
+                @endif
+            </nav>
+            <div class="sidebar-account">
+                <span class="account-name">{{ auth()->user()->name }}</span>
+                @if(auth()->user()->isAdmin()) @include('admin-bell') @endif
+                <form method="post" action="{{ route('logout') }}">@csrf
+                    <button class="btn btn-logout" aria-label="Sair">@include('icon', ['icon' => 'exit']) <span>Sair</span></button>
+                </form>
+            </div>
+        </aside>
+        @include('mobile-nav')
+        <div data-rancho-queue data-account="{{ auth()->id() }}" data-sync="{{ route('rancho.sync') }}" data-store="{{ route('tickets.store') }}" class="queue-notice">
+            <p role="status"></p>
+            @if(request()->routeIs('tickets.create'))<button type="button" class="btn btn-outline-primary" data-restore-rejected hidden>Revisar envio pendente</button>@endif
+        </div>
+        <script defer src="{{ asset('assets/rancho-queue.js') }}"></script>
+        <dialog id="ticket-dialog" class="ticket-dialog" aria-labelledby="ticket-dialog-label">
+            <header><strong id="ticket-dialog-label">Detalhes do chamado</strong><form method="dialog"><button class="btn btn-outline-primary" aria-label="Fechar detalhes">Fechar</button></form></header>
+            <iframe title="Detalhes do chamado"></iframe>
+        </dialog>
+        <script defer src="{{ asset('assets/ticket-dialog.js') }}"></script>
+        <main class="main-panel">
+            @include('operations-bar')
+            @include('feedback')
+            @include('license-warning')
+            @yield('content')
+        </main>
+    @endif
+    @yield('scripts')
+</body>
+</html>

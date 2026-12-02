@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelLocation;
+use App\Models\RequestType;
+use App\Models\Sector;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
+use App\Models\User;
+use App\Services\Operations;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\URL;
+
+class RegistryController
+{
+    public function index(Request $request)
+    {
+        abort_unless($request->user()->canAccessRegistry(), 403);
+
+        $employees = User::query()->orderBy('name')->paginate(15, ['*'], 'funcionarios')->withQueryString();
+        $locations = HotelLocation::query()->orderBy('name')->paginate(15, ['*'], 'locais')->withQueryString();
+
+        $sectors = Sector::query()->orderBy('name')->get();
+        $types = RequestType::query()->with('sector')->orderBy('name')->get();
+        return view('registries', compact('employees', 'locations', 'sectors', 'types'));
+    }
+
+    public function employee(Request $request)
+    {
+        abort_unless($request->user()->allows('users.create'), 403);
+
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => mb_strtolower(trim($request->input('email')))]);
+        }
+
+        $data = $request->validate([
+            'name' => 'required|string|max:100',
+            'email' => 'required|email|max:190|unique:users',
+            'role' => ['required', Rule::in(array_keys(User::ROLES))],
+            'sector_id' => 'required_unless:role,gestor|nullable|integer|exists:sectors,id',
+            'phone' => ['nullable', 'string', 'max:25', 'regex:/^\+?[0-9() .-]{8,24}$/'],
+            'password' => ['bail', 'required', 'string', 'min:12', 'max:72', 'confirmed', function ($attribute, $value, $fail) {
+                if (strlen($value) > 72) {
+                    $fail('A senha deve ter até 72 bytes.');
+                }
+            }],
+        ]);
+
+        abort_if($data['role'] !== 'recepcao' && $data['role'] !== 'tecnico' && !$request->user()->isAdmin(), 403);
+        DB::transaction(function () use ($request, $data) {
+            $employee = User::create($data);
+            Operations::audit($request->user(), 'user.created', $employee->id, ['role' => $employee->role, 'sector_id' => $employee->sector_id]);
+        });
+
+        return redirect()->route('registries.index')->with('success', 'Funcionário cadastrado.');
+    }
+
+    public function location(Request $request)
+    {
+        abort_unless($request->user()->role === 'gestor', 403);
+
+        $type = $request->validate(['type' => ['required', Rule::in(array_keys(HotelLocation::TYPES))]])['type'];
+        $area = HotelLocation::TYPES[$type][1];
+        $name = $request->validate([
+            'location_name' => ['required', 'string', 'max:100', Rule::unique('hotel_locations', 'name')->where('area', $area)],
+        ])['location_name'];
+
+        HotelLocation::create(['name' => $name, 'type' => $type, 'area' => $area]);
+
+        return redirect()->route('registries.index', ['secao' => 'locais'])->with('success', 'Local cadastrado.');
+    }
+
+    public function employeeSector(Request $request, User $employee)
+    {
+        abort_unless($request->user()->allows('users.edit') && ($request->user()->isAdmin() || !$employee->isAdmin()), 403);
+        $data = $request->validate(['sector_id' => 'required|integer|exists:sectors,id']);
+        DB::transaction(function () use ($request, $employee, $data) {
+            $previous = $employee->sector_id;
+            $employee->update($data);
+            Operations::audit($request->user(), 'user.sector', $employee->id, ['before' => $previous, 'after' => $employee->sector_id]);
+        });
+
+        return back()->with('success', 'Setor do funcionário atualizado.');
+    }
+
+    public function sector(Request $request)
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        $data = $request->validate(['name' => 'required|string|max:100|unique:sectors']);
+        Sector::create($data);
+
+        return back()->with('success', 'Setor cadastrado.');
+    }
+
+    public function topic(Request $request, Sector $sector)
+    {
+        abort_unless($request->user()->allows('settings.notifications'), 403);
+        $data = $request->validate([
+            'notification_topic' => ['present', 'nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', Rule::unique('sectors')->ignore($sector)],
+        ]);
+        DB::transaction(function () use ($request, $sector, $data) {
+            $previous = $sector->notification_topic;
+            $sector->update($data);
+            Operations::audit($request->user(), 'settings.notifications', $sector->id, ['before' => $previous, 'after' => $sector->notification_topic]);
+        });
+
+        return back()->with('success', 'Canal atualizado.');
+    }
+
+    public function type(Request $request)
+    {
+        abort_unless($request->user()->allows('settings.categories'), 403);
+        $data = $request->validate([
+            'name' => 'required|string|max:100|unique:request_types',
+            'sector_id' => 'required|integer|exists:sectors,id',
+            'guest_priority' => 'nullable|in:alta',
+        ]);
+        RequestType::create($data);
+
+        return back()->with('success', 'Tipo de solicitação cadastrado.');
+    }
+
+    public function qr(Request $request, HotelLocation $location)
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        abort_unless($location->area === 'suites', 404);
+        $url = URL::signedRoute('guest.show', ['location' => $location]);
+        $renderer = new ImageRenderer(new RendererStyle(320, 4), new SvgImageBackEnd());
+        $svg = (new Writer($renderer))->writeString($url);
+        $qrImage = 'data:image/svg+xml;base64,'.base64_encode($svg);
+
+        return view('qr', compact('location', 'url', 'qrImage'));
+    }
+}

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#204b42">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Cadastro offline · Rancho dos Canários</title>
+    <link rel="stylesheet" href="assets/bootstrap.min.css">
+    <link rel="manifest" href="rancho.webmanifest">
+    <link rel="apple-touch-icon" href="assets/rancho-marca-192.png">
+    <script defer src="assets/rancho-app.js" data-worker="rancho-sw.js"></script>
+    <script defer src="assets/rancho-offline-operations.js"></script>
+    <script defer src="assets/rancho-offline.js"></script>
+</head>
+<body>
+<main class="container py-4">
+    <header class="d-flex align-items-center gap-3 mb-4">
+        <img src="assets/rancho-marca-192.png" alt="" width="48" height="48">
+        <h1 class="h3 mb-0">Operação offline</h1>
+    </header>
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <span id="offline-connectivity" class="badge text-bg-secondary">Verificando conexão</span>
+        <span id="offline-sync" class="badge text-bg-secondary">Sincronização</span>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-install-app>Instalar aplicativo</button>
+    </div>
+    <p id="aviso-licenca" class="alert alert-danger py-2" role="status" hidden></p>
+    <p id="mensagem" class="alert alert-secondary" role="status">Verificando acesso neste aparelho…</p>
+    <section id="acesso" hidden>
+        <form id="form-login" autocomplete="on" class="d-grid gap-3">
+            <label class="form-label">E-mail
+                <input class="form-control" name="email" type="email" required maxlength="190" autocomplete="username">
+            </label>
+            <label class="form-label">Senha
+                <input class="form-control" name="password" type="password" required maxlength="255" autocomplete="current-password">
+            </label>
+            <label id="otp-field" class="form-label" hidden>Código do autenticador
+                <input class="form-control" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code">
+            </label>
+            <button class="btn btn-primary" type="submit">Entrar neste aparelho</button>
+        </form>
+        <a class="d-inline-block mt-3" href="entrar">Acesso da equipe</a>
+    </section>
+    <section id="cadastro" hidden>
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+            <span id="usuario"></span>
+            <button class="btn btn-outline-secondary" type="button" id="sair">Sair</button>
+        </div>
+        <h2 class="h5">Meus chamados sincronizados</h2>
+        <label class="d-block mb-2">Protocolo ou título
+            <input class="form-control" id="offline-find-ticket" type="search" maxlength="100">
+        </label>
+        <div id="offline-tickets" class="vstack gap-2 mb-3"></div>
+        <form id="offline-note" class="border rounded p-3 mb-3" hidden>
+            <h3 class="h6" id="offline-note-heading">Registrar andamento</h3>
+            <label class="d-block mb-2">Andamento<textarea class="form-control" name="note" rows="3" maxlength="2000" required></textarea></label>
+            <label class="d-block mb-2">Anexo opcional<input class="form-control" name="attachment" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></label>
+            <button class="btn btn-primary">Guardar andamento</button>
+            <button class="btn btn-outline-secondary" id="offline-note-close" type="button">Cancelar</button>
+        </form>
+        <details class="mb-4">
+            <summary class="h5">Procedimentos sincronizados</summary>
+            <label class="d-block my-2">Buscar no texto disponível<input class="form-control" id="offline-find-knowledge" type="search" maxlength="100"></label>
+            <div id="offline-knowledge" class="vstack gap-2"></div>
+        </details>
+        <form id="novo-chamado" class="d-grid gap-3">
+            <h2 class="h5 mb-0">Abrir chamado</h2>
+            <fieldset class="d-grid gap-3" id="offline-advanced">
+            <label>Local cadastrado
+                <select class="form-select" name="hotel_location_id"><option value="">Informar local manualmente</option></select>
+            </label>
+            <label>Área
+                <select class="form-select" name="area" required></select>
+            </label>
+            <label>Local
+                <input class="form-control" name="location" maxlength="100" required>
+            </label>
+            <label id="ocupacao">Ocupação da suíte
+                <select class="form-select" name="occupancy">
+                    <option value="">Selecione</option>
+                    <option value="ocupado">Ocupada</option>
+                    <option value="livre">Livre</option>
+                </select>
+            </label>
+            <label>Tipo de solicitação
+                <select class="form-select" name="request_type_id" required></select>
+            </label>
+            <label>Categoria
+                <select class="form-select" name="category" required></select>
+            </label>
+            <label>Prioridade
+                <select class="form-select" name="priority" required></select>
+            </label>
+            </fieldset>
+            <label>Título
+                <input class="form-control" name="title" maxlength="150" required>
+            </label>
+            <label>Descrição
+                <textarea class="form-control" name="description" rows="4" maxlength="2000" required></textarea>
+            </label>
+            <label id="offline-photo">Foto opcional<input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+            <button class="btn btn-primary" type="submit">Registrar chamado</button>
+        </form>
+        <h2 class="h5 mt-4">Envios pendentes</h2>
+        <ul id="pendentes" class="list-group mb-4"></ul>
+        <a href="./">Abrir painel da equipe</a>
+    </section>
+    <section id="bloqueio" hidden>
+        <a class="btn btn-outline-primary" href="login">Consultar acesso ou renovar licença</a>
+        <button class="btn btn-outline-secondary" type="button" id="sair-bloqueio">Sair deste aparelho</button>
+    </section>
+    <noscript>Ative o JavaScript para usar o cadastro offline.</noscript>
+</main>
+</body>
+</html>

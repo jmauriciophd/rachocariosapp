@@ -1,0 +1,10 @@
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3 small" id="operations-bar"
+     data-status="{{ route('assistant.status') }}" data-notices="{{ route('operations.notices.count') }}">
+    <span class="badge text-bg-secondary" id="system-status">Sistema · verificando</span>
+    <span class="badge text-bg-secondary" id="ai-status-badge">IA · verificando</span>
+    <span class="badge text-bg-secondary" id="sync-status-badge">Sincronização · painel</span>
+    <a href="{{ route('operations.notices') }}" class="ms-1">Notificações <strong id="operations-unread" hidden></strong></a>
+    <a href="{{ route('mobile.create') }}" class="ms-1">Operação offline</a>
+    <button type="button" class="btn btn-sm btn-outline-primary" data-install-app>Instalar aplicativo</button>
+</div>
+<script defer src="{{ asset('assets/operations.js') }}"></script>

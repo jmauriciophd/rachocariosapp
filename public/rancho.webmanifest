@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Rancho dos Canários · Chamados",
+  "short_name": "Rancho",
+  "description": "Gestão de chamados do Rancho dos Canários",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f7ef",
+  "theme_color": "#204b42",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "assets/rancho-marca-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/rancho-marca-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
