@@ -9,7 +9,11 @@
         <h1 class="h2 mb-1">{{ $mine ? 'Meus chamados' : 'Chamados de atendimento' }}</h1>
         <p class="text-secondary mb-0">Acompanhe as solicitações do hotel.</p>
     </div>
-    @if(auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico')<a class="btn btn-primary" href="{{ route('tickets.create') }}">@include('icon', ['icon' => 'plus']) Novo chamado</a>@endif
+    @if($mine && auth()->user()->allows('tickets.create'))
+        <a class="btn btn-primary" href="{{ route('tickets.intake') }}">@include('icon', ['icon' => 'plus']) Abrir chamado</a>
+    @elseif(auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico')
+        <a class="btn btn-primary" href="{{ route('tickets.create') }}">@include('icon', ['icon' => 'plus']) Novo chamado</a>
+    @endif
 </header>
     <div class="metrics queue-desktop-metrics">
         @foreach(['aguardando' => ['Aguardando','clock'], 'andamento' => ['Em andamento','list'], 'resolvida' => ['Para aprovação','check']] as $status => [$label, $icon])
