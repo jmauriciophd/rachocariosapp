@@ -5,6 +5,9 @@
     <div><h1 class="h2 mb-1">Atendente IA</h1><p class="mb-0 text-secondary">Abra e consulte chamados, registre andamentos e busque procedimentos.</p></div>
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-primary" href="{{ route('assistant.index') }}">Nova conversa</a>
+        @if(auth()->user()->allows('tickets.create'))
+            <a class="btn btn-primary" href="{{ route('tickets.intake') }}">@include('icon', ['icon' => 'plus']) Abrir manualmente</a>
+        @endif
         <a class="btn btn-outline-primary" href="{{ route('knowledge.index') }}">Procedimentos</a>
         @if(auth()->user()->isAdmin() && auth()->user()->allows('reports.dashboard'))
             <a class="btn btn-outline-primary" href="{{ route('assistant.dashboard') }}">Indicadores e provedores</a>
@@ -96,7 +99,6 @@
             </div>
             <div class="d-flex gap-2 flex-wrap">
                 <button class="btn btn-primary" type="submit" data-note-fallback>Enviar</button>
-                <a class="btn btn-outline-primary" href="{{ route('tickets.intake') }}">Abrir manualmente</a>
             </div>
             <p class="small mt-2 mb-0 text-secondary" id="assistant-voice-status" data-note-status role="status"></p>
         </form>
