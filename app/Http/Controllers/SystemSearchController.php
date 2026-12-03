@@ -7,7 +7,7 @@ use App\Models\Ticket;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
-final class SystemSearchController extends Controller
+final class SystemSearchController
 {
     public function __invoke(Request $request)
     {
