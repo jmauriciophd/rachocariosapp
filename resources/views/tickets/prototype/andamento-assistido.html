@@ -1,7 +1,7 @@
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rancho | Protótipo de andamento</title>
 <style>
 :root{font:16px/1.5 system-ui;color:#18272d;background:#edf1ef;--accent:#155244}*{box-sizing:border-box}body{margin:0}main{max-width:680px;margin:auto;padding:24px 18px 90px}header{border-bottom:1px solid #c3cfcb;padding-bottom:16px}h1{font-size:clamp(1.6rem,6vw,2.2rem);line-height:1.15;margin:.45em 0}h2{font-size:1.15rem;margin:0 0 10px}p{margin:.5em 0}small,.muted{color:#405753}.tag{font-size:.78rem;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--accent)}section,dialog{background:white;border:1px solid #c3cfcb;border-radius:14px;padding:18px;margin-top:16px}button,select,textarea,input{font:inherit}button{min-height:44px;border-radius:8px;border:1px solid #8ca099;background:#fff;color:#17352d;padding:7px 13px;cursor:pointer}button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #307d78;outline-offset:2px}select,textarea,input{color:inherit;border:1px solid #8ca099;border-radius:8px;background:white;padding:8px 10px;width:100%}textarea{min-height:84px;resize:vertical}label{display:block;font-weight:650;margin:10px 0 4px}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.dock{position:sticky;bottom:0;background:#edf1ef;padding:12px 0}.dock button{width:100%}dialog{margin:auto;width:min(100% - 24px,560px);max-height:93dvh;color:inherit}dialog::backdrop{background:#17282290}@media(max-width:600px){dialog{margin:auto auto 0;width:100%;border-radius:18px 18px 0 0;max-height:90dvh}}ol{padding-left:22px}li{margin:.45rem 0}
-.relato-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px}.relato-row button{white-space:nowrap}</style>
+.relato-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px}.relato-row button{white-space:nowrap}.relato-row{position:relative;display:block}.relato-row textarea{display:block;padding-right:62px;min-height:96px}.relato-row .action{position:absolute;right:6px;bottom:6px;width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%}.action svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}</style>
 <main><header><div class="tag">Rancho dos Canários · Protótipo</div><h1>Andamento assistido</h1><p>O técnico consegue registrar um andamento no próprio chamado, salvar direto sem encerrar o atendimento?</p><small>Chamado fictício. Ditado e sincronização simulados. Nada é enviado ao sistema.</small></header>
 <section><label for="scenario">Escolha um cenário</label><select id="scenario"><option value="online">Técnico com conexão</option><option value="offline">Técnico sem conexão</option><option value="visitor">Solicitante sem permissão</option></select><p id="guide" class="muted"></p><div class="row"><button type="button" id="network">Simular perda de conexão</button><button type="button" id="reset">Reiniciar cenário</button></div></section>
 <section><div class="tag">Chamado 154</div><h2>Ar-condicionado da suíte 25</h2><p>Status: <strong>Em andamento</strong></p><p id="state" aria-live="polite"></p></section>
@@ -9,8 +9,7 @@
 <div class="dock"><button type="button" class="primary" id="open">Registrar andamento</button></div>
 </main>
 <dialog id="sheet" aria-labelledby="dialog-title"><form id="draft"><h2 id="dialog-title">Registrar andamento</h2><p class="muted">Chamado 154 · O status não será alterado.</p>
-<label for="note">Relato do técnico</label><div class="relato-row"><textarea id="note" required maxlength="600" placeholder="Descreva o que foi feito."></textarea><button id="dictate" type="button" aria-label="Ditar relato (simulação)">Ditar</button></div>
-<div class="row"><button id="save" class="primary">Salvar andamento</button></div></form></dialog>
+<label for="note">Relato do técnico</label><div class="relato-row"><textarea id="note" required maxlength="600" placeholder="Descreva o que foi feito."></textarea><button class="action" id="action" type="button" aria-label="Ditar relato (simulação)" title="Ditar relato (simulação)"></button></div></form></dialog>
 <script>
 const sample='Troquei o capacitor, mas ainda falta testar.';
 const init=mode=>({mode,online:mode!=='offline',allow:mode!=='visitor',pending:[],history:[]});
@@ -29,10 +28,23 @@ function render(){
   by('empty').hidden=Boolean(state.history.length);
 }
 function reset(){if(sheet.open)sheet.close();state=init(by('scenario').value);render();}
-const note=by('note');
-by('open').onclick=()=>{if(!state.allow)return;by('draft').reset();note.setCustomValidity('');by('save').textContent=state.online?'Salvar andamento':'Salvar para sincronizar';sheet.showModal();note.focus();};
-by('dictate').onclick=()=>{note.value=[note.value.trim(),sample].filter(Boolean).join(' ').slice(0,600);note.setCustomValidity('');note.focus();};
-note.oninput=()=>note.setCustomValidity('');
+const note=by('note'), action=by('action');
+const icon=(d)=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+const mic=icon('M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8');
+const arrow=icon('M12 19V5 M5 12l7-7 7 7');
+function actionState(){
+  const filled=Boolean(note.value.trim());
+  const label=filled?(state.online?'Enviar andamento':'Salvar para sincronizar'):'Ditar relato (simulação)';
+  action.type=filled?'submit':'button';
+  action.classList.toggle('primary',filled);
+  action.setAttribute('aria-label',label);
+  action.title=label;
+  action.innerHTML=filled?arrow:mic;
+}
+by('open').onclick=()=>{if(!state.allow)return;by('draft').reset();note.setCustomValidity('');actionState();sheet.showModal();note.focus();};
+action.onclick=e=>{if(note.value.trim())return;e.preventDefault();note.value=sample;note.setCustomValidity('');actionState();note.focus();};
+note.oninput=()=>{note.setCustomValidity('');actionState();};
+actionState();
 by('draft').onsubmit=e=>{e.preventDefault();if(!note.value.trim()){note.setCustomValidity('Informe o relato para salvar.');note.reportValidity();return;}state=transition(state,{type:'save',note:note.value});sheet.close();render();};
 by('scenario').onchange=reset;by('reset').onclick=reset;
 by('network').onclick=()=>{state=transition(state,{type:'network'});render();};
