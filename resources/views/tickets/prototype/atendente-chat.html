@@ -1,0 +1,57 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rancho | Atendente IA</title>
+<style>body{font:16px/1.5 system-ui;background:#eef3ef;color:#182923;margin:0}main{max-width:680px;margin:auto;padding:24px 16px}h1,h2{line-height:1.2}header small{color:#25614f;font-weight:700}section,form{background:#fff;border:1px solid #baccc3;border-radius:14px;padding:16px;margin:16px 0}.turn{padding:12px 0;border-bottom:1px solid #dbe4df}.turn p{margin:4px 0;white-space:pre-wrap}.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button{font:inherit;background:#fff;border:1px solid #87a093;border-radius:8px;color:#173c2c;min-height:44px;padding:6px 12px;cursor:pointer}.primary{background:#155244;color:white}textarea{font:inherit;display:block;box-sizing:border-box;width:100%;padding:8px;border:1px solid #87a093;border-radius:8px;margin:6px 0;resize:vertical}button:focus-visible,textarea:focus-visible{outline:3px solid #167674;outline-offset:2px}.hint{color:#40584e}.bar{display:flex;gap:8px;align-items:end}.bar textarea{flex:1;min-width:0;margin:0}[hidden]{display:none!important}</style>
+<main><header><small>RANCHO DOS CANÁRIOS · PROTÓTIPO</small><h1>Atendente IA</h1><p>Você consegue encontrar o chamado certo e registrar um andamento sem sair do chat?</p><p class="hint">Dados e IA simulados. Nada é gravado no Rancho.</p></header>
+<section aria-label="Cenários"><strong>Experimente um cenário</strong><div class="row"><button type="button" data-example="Como está o chamado 154?">Consultar por protocolo</button><button type="button" data-example="Mostre os chamados do Paulo">Buscar pelo responsável</button><button type="button" data-example="Registre no chamado do Paulo: Troquei o capacitor. Falta testar.">Registrar com confirmação</button><button type="button" data-example="Registre no chamado 231: Realizei a vistoria.">Testar sem permissão</button><button type="button" id="reset">Reiniciar</button></div></section>
+<section id="chat" aria-label="Conversa" aria-live="polite"></section>
+<section id="review" hidden aria-labelledby="review-title"><h2 id="review-title">Confirmar andamento</h2><p id="target"></p><label for="draft">Relato a registrar</label><textarea id="draft" rows="3" maxlength="400"></textarea><div class="row"><button type="button" class="primary" id="confirm">Confirmar registro</button><button type="button" id="cancel">Cancelar</button></div></section>
+<form id="composer"><label for="prompt">Mensagem</label><div class="bar"><textarea id="prompt" required rows="2" maxlength="500" placeholder="Ex.: Como está o chamado 154?"></textarea><button class="primary">Enviar</button></div></form>
+</main>
+<script>
+const seed=()=>[
+{id:154,title:'Ar-condicionado da suíte 25',owner:'Paulo',status:'Em andamento',note:'A peça de reposição chegou.',when:'Hoje, às 9h',write:true},
+{id:186,title:'Vazamento no banheiro da recepção',owner:'Paulo',status:'Em andamento',note:'Fechado o registro de água.',when:'Hoje, às 10h',write:true},
+{id:231,title:'Iluminação do corredor',owner:'Lúcia',status:'Aguardando',note:'Solicitada vistoria no corredor.',when:'Ontem, às 16h',write:false}];
+const fold=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const parse=(raw,tickets,current)=>{
+ const split=raw.indexOf(':'),head=split<0?raw:raw.slice(0,split),query=fold(head);
+ const write=/\b(registr\w*|atualiz\w*|mud\w*|anot\w*|adicion\w*)\b/.test(query);
+ const id=Number((query.match(/(?:#\s*|chamado\s+|protocolo\s+)(\d+)/)||query.match(/^(\d+)\b/)||[])[1]);
+ const owners=tickets.filter(x=>new RegExp('(^|\\W)'+fold(x.owner)+'(?!\\w)').test(query));
+ return {write,note:split<0?'':raw.slice(split+1).trim(),matches:id?tickets.filter(x=>x.id===id):owners.length?owners:write&&current?tickets.filter(x=>x.id===current):[],unsupported:write&&/\b(status|encerr\w*|fech\w*|resolv\w*|reabr\w*)\b/.test(query)};
+};
+const by=id=>document.getElementById(id),chat=by('chat'),review=by('review'),draft=by('draft'),prompt=by('prompt');
+let tickets,pending,current;
+function say(who,message){const turn=document.createElement('div');turn.className='turn';const label=document.createElement('strong');label.textContent=who;const text=document.createElement('p');text.textContent=message;turn.append(label,text);chat.append(turn);return turn;}
+function showTicket(t){current=t.id;say('Atendente',`#${t.id} · ${t.title}\nStatus: ${t.status}\nResponsável: ${t.owner}\nÚltimo andamento (${t.when}): ${t.note}`);}
+function hideReview(){review.hidden=true;draft.value='';draft.setCustomValidity('');pending=null;}
+function choose(t,intent){
+ if(!intent.write){showTicket(t);return;}
+ if(!t.write){say('Atendente','Você pode consultar este chamado, mas não tem permissão para registrar um andamento. Nada foi alterado.');return;}
+ current=t.id;pending=t.id;by('target').textContent=`#${t.id} · ${t.title} · ${t.owner}`;
+ draft.value=intent.note;review.hidden=false;draft.focus();
+}
+function run(raw){
+ hideReview();chat.querySelectorAll('[data-choice]').forEach(el=>el.remove());say('Você',raw);
+ const intent=parse(raw,tickets,current);
+ if(intent.unsupported){say('Atendente','Este protótipo registra andamentos, mas não altera o status do chamado.');return;}
+ if(!intent.matches.length){say('Atendente','Não encontrei um chamado acessível com essa referência. Informe o protocolo ou o nome do responsável.');return;}
+ if(intent.matches.length===1){choose(intent.matches[0],intent);return;}
+ current=null;
+ const turn=say('Atendente','Encontrei mais de um chamado. Selecione o chamado certo:');
+ const row=document.createElement('div');row.className='row';row.dataset.choice='';
+ for(const t of intent.matches){const button=document.createElement('button');button.type='button';button.textContent='#'+t.id+' · '+t.title;button.onclick=()=>{row.remove();choose(t,intent);};row.append(button);}
+ turn.append(row);
+}
+by('confirm').onclick=()=>{
+ const t=tickets.find(x=>x.id===pending);
+ if(!t?.write)return;
+ const note=draft.value.trim();if(!note){draft.setCustomValidity('Informe o andamento antes de confirmar.');draft.reportValidity();return;}
+ t.note=note;t.when='Agora';hideReview();say('Atendente','Andamento registrado na simulação. O status não mudou.');showTicket(t);prompt.focus();
+};
+draft.oninput=()=>draft.setCustomValidity('');
+by('cancel').onclick=()=>{hideReview();say('Atendente','Registro cancelado. Nada foi alterado.');prompt.focus();};
+by('composer').onsubmit=e=>{e.preventDefault();const raw=prompt.value.trim();if(!raw)return;prompt.value='';run(raw);};
+document.querySelectorAll('[data-example]').forEach(button=>button.onclick=()=>run(button.dataset.example));
+function reset(){tickets=seed();current=null;hideReview();chat.replaceChildren();prompt.value='';say('Atendente','Posso consultar o último andamento ou preparar um novo registro. Qual chamado você quer ver?');}
+by('reset').onclick=reset;reset();
+</script></html>
