@@ -2,7 +2,7 @@
 @section('title', 'Relatório')
 @section('content')
 <h1 class="h2">Relatório de manutenção</h1>
-<a class="btn btn-outline-primary mb-3" href="{{ route('tickets.pdf', request()->only(['q','quick','sector_id','assignee_id','status','priority','area','occupancy','location','important','from','to'])) }}">Exportar PDF</a>
+<a class="btn btn-outline-primary mb-3" href="{{ route('tickets.pdf', request()->only(['q','quick','sector_id','assignee_id','status','priority','area','occupancy','location','important','from','to','closed_from','closed_to'])) }}">Exportar PDF</a>
 @include('filters')
 @if($reportTickets !== null)
     <section class="surface p-3 mb-3">

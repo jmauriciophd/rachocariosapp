@@ -1,9 +1,5 @@
-@php($quickOnly = $quickOnly ?? false)
-<form class="surface p-3 mb-4" method="get" @if($quickOnly) action="{{ route(auth()->user()->allows('tickets.all') ? 'tickets.all' : 'tickets.index') }}" @endif>
-    @if(!$quickOnly && in_array(request("quick"), ["meus", "livres", "atrasados", "hoje", "hospedes"], true))
-        <input type="hidden" name="quick" value="{{ request("quick") }}">
-    @endif
-    @php
+@php
+        $quickOnly = $quickOnly ?? false;
         $isReportSearch = request()->routeIs('tickets.report');
         $searchChoices = $isReportSearch ? [
             ['Atrasados', null, route('tickets.report', ['quick' => 'atrasados'])],
@@ -22,7 +18,11 @@
                 $searchChoices[] = ['#'.$suggestedTicket->id.' · '.\Illuminate\Support\Str::limit($suggestedTicket->title, 45), '#'.$suggestedTicket->id, null];
             }
         }
-    @endphp
+@endphp
+<form class="surface p-3 mb-4" method="get" @if($quickOnly) action="{{ route(auth()->user()->allows('tickets.all') ? 'tickets.all' : 'tickets.index') }}" @endif>
+    @if(!$quickOnly && in_array(request("quick"), ["meus", "livres", "atrasados", "hoje", "hospedes"], true))
+        <input type="hidden" name="quick" value="{{ request("quick") }}">
+    @endif
     @include('search-composer', [
         'searchId' => 'filter-q',
         'searchLabel' => $isReportSearch ? 'Pesquisar em relatórios' : 'Pesquisa Rápida de Chamados',
@@ -32,7 +32,7 @@
         'searchChoices' => $searchChoices,
     ])
     @unless($quickOnly)
-    <details class="queue-filters mb-0">
+    <details class="queue-filters mb-0" @if(request()->filled('closed_from') || request()->filled('closed_to')) open @endif>
     <summary>Filtro Avançado</summary>
     <div class="row g-2">
         @foreach(['sector_id'=>['Setor',$sectors], 'assignee_id'=>['Responsável',$employees], 'status'=>['Status',\App\Models\Ticket::statuses()], 'priority'=>['Prioridade',\App\Models\Ticket::PRIORITIES], 'area'=>['Área',\App\Models\Ticket::AREAS], 'occupancy'=>['Ocupação',\App\Models\Ticket::OCCUPANCY], 'important'=>['Importante',['1'=>'Sim','0'=>'Não']]] as $key => [$label,$options])
@@ -46,7 +46,7 @@
                 </select>
             </div>
         @endforeach
-        @foreach(['location'=>['Local exato','text'], 'from'=>['Abertos a partir de','date'], 'to'=>['Abertos até','date']] as $key => [$label,$type])
+        @foreach(['location'=>['Local exato','text'], 'from'=>['Abertos a partir de','date'], 'to'=>['Abertos até','date'], 'closed_from'=>['Encerrados a partir de','date'], 'closed_to'=>['Encerrados até','date']] as $key => [$label,$type])
             <div class="col-6 col-md-3">
                 <label for="filter-{{ $key }}" class="form-label">{{ $label }}</label>
                 <input class="form-control" id="filter-{{ $key }}" name="{{ $key }}" type="{{ $type }}" value="{{ is_string(request($key)) ? request($key) : '' }}">

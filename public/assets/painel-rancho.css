@@ -1,11 +1,10 @@
 .admin-overview { display: grid; gap: 18px; }
 .overview-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.overview-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.overview-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
 .overview-metric { display: grid; gap: 5px; min-width: 0; padding: 15px; color: #22483c; background: #e5f0e6; border: 1px solid #d6e6da; text-decoration: none; border-radius: 16px; font-size: .85rem; line-height: 1.25; }
 .overview-metric:hover { color: #153a2d; box-shadow: 0 3px 10px #204b4223; }
 .overview-metric:nth-child(2) { background: #f7ece0; border-color: #ecdbcb; color: #75462a; }
-.overview-metric:nth-child(3) { background: #f8f0d6; border-color: #eee2bd; color: #5e4b21; }
-.overview-metric:nth-child(4) { background: #e6eff1; border-color: #d5e4e9; }
+.overview-metric:nth-child(3) { background: #e6eff1; border-color: #d5e4e9; }
 .overview-metric-icon .hotel-icon { width: 19px; height: 19px; }
 .overview-metric strong { font-size: clamp(1.45rem, 3vw, 2.15rem); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .overview-columns { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(220px, 1fr); gap: 16px; align-items: start; }

@@ -5,8 +5,7 @@
     $cards = [
         ['clock', route('tickets.index')],
         ['alert', route('tickets.index', ['quick' => 'atrasados'])],
-        ['check', route('tickets.index', ['status' => 'resolvida'])],
-        ['bars', route('tickets.report')],
+        ['bars', route('tickets.index', ['status' => 'concluida', 'closed_from' => $periodStart, 'closed_to' => $periodEnd])],
     ];
     $peak = max(1, collect($trend)->max('opened'), collect($trend)->max('closed'));
     $sectorPeak = max(1, $sectors->max('total'));
