@@ -85,7 +85,7 @@
             </div>
             <label class="form-label" for="assistant-message">Mensagem</label>
             <div class="position-relative mb-3">
-                <textarea class="form-control pe-5" name="message" id="assistant-message" maxlength="2000" rows="4" placeholder="Ex.: Como está o chamado 154?" required>{{ old('message') }}</textarea>
+                <textarea class="form-control pe-5" name="message" id="assistant-message" maxlength="2000" rows="4" placeholder="Ex.: Como está o chamado 154?" @if(request()->query('foco') === 'mensagem') autofocus @endif required>{{ old('message') }}</textarea>
                 <button class="btn btn-outline-secondary rounded-circle position-absolute bottom-0 end-0 m-1 p-2 lh-1" type="button" data-note-action data-note-submit="Enviar mensagem" aria-label="Ditar relato" hidden>
                     <span data-note-mic><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8"/></svg></span>
                     <span data-note-arrow hidden><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5 M5 12l7-7 7 7"/></svg></span>
