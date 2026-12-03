@@ -75,6 +75,9 @@
             @endif
             @include('feedback')
             @include('license-warning')
+            @if(request()->routeIs('tickets.create', 'tickets.intake'))
+                @include('filters', ['quickOnly' => true])
+            @endif
             @yield('content')
         </main>
     @endif
