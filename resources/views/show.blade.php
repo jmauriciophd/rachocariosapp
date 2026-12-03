@@ -62,19 +62,30 @@
         </form>
     @endif
     @if($assigned && $user->allows('tickets.edit') && $ticket->status === 'andamento')
-        <form class="surface p-3 mb-3" method="post" enctype="multipart/form-data" action="{{ route('tickets.update', request()->boolean('modal') ? ['ticket' => $ticket, 'modal' => 1] : ['ticket' => $ticket]) }}">@csrf
-            <h2 class="h5">Atualizar atendimento</h2>
-            <label class="form-label d-block">Anexo do andamento (opcional)<input class="form-control" type="file" name="attachment" accept="image/jpeg,image/png,image/webp,application/pdf"></label>
-            <label class="form-label" for="note">Andamento, impedimento ou serviço realizado</label>
-            <textarea class="form-control mb-2" id="note" name="note" rows="3" maxlength="2000" required>{{ old('note') }}</textarea>
-            <label class="form-label" for="minutes">Minutos trabalhados nesta atualização</label>
-            <input class="form-control mb-3" id="minutes" name="minutes" type="number" min="0" max="10080" value="{{ old('minutes', 0) }}">
-            <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-outline-dark" name="action" value="anotar">Registrar andamento</button>
-                <button class="btn btn-outline-dark" name="action" value="aguardar">Colocar em espera</button>
-                <button class="btn btn-primary" name="action" value="resolver">Enviar para aprovação</button>
+        <form data-ticket-note class="surface p-3 mb-3" method="post" enctype="multipart/form-data" action="{{ route('tickets.update', request()->boolean('modal') ? ['ticket' => $ticket, 'modal' => 1] : ['ticket' => $ticket]) }}">@csrf
+            <h2 class="h5">Registrar andamento</h2>
+            <label class="form-label" for="note">Relato do técnico</label>
+            <div class="position-relative mb-2">
+                <textarea class="form-control pe-5" id="note" name="note" rows="3" maxlength="2000" placeholder="Descreva o que foi feito." required>{{ old('note') }}</textarea>
+                <button class="btn btn-outline-secondary rounded-circle position-absolute bottom-0 end-0 m-1 p-2 lh-1" type="button" name="action" value="anotar" data-note-action aria-label="Ditar relato" hidden>
+                    <span data-note-mic><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8"/></svg></span>
+                    <span data-note-arrow hidden><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5 M5 12l7-7 7 7"/></svg></span>
+                </button>
             </div>
+            <p class="small text-secondary mb-2" data-note-status role="status"></p>
+            <button class="btn btn-outline-dark mb-2" name="action" value="anotar" data-note-fallback>Registrar andamento</button>
+            <details class="mt-2">
+                <summary class="small text-secondary">Outras opções do chamado</summary>
+                <label class="form-label d-block mt-2">Anexo do andamento (opcional)<input class="form-control" type="file" name="attachment" accept="image/jpeg,image/png,image/webp,application/pdf"></label>
+                <label class="form-label" for="minutes">Minutos trabalhados nesta atualização</label>
+                <input class="form-control mb-3" id="minutes" name="minutes" type="number" min="0" max="10080" value="{{ old('minutes', 0) }}">
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-dark" name="action" value="aguardar">Colocar em espera</button>
+                    <button class="btn btn-outline-primary" name="action" value="resolver">Enviar resolução para aprovação</button>
+                </div>
+            </details>
         </form>
+        <script defer src="{{ asset('assets/ticket-note.js') }}"></script>
     @endif
     @if($admin)
         @if($ticket->status === 'resolvida' && ($user->allows('tickets.close') || $user->allows('tickets.status')))
