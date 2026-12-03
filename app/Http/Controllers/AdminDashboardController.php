@@ -22,6 +22,7 @@ class AdminDashboardController
         $stats = [
             'Pendentes agora' => (clone $pending)->count(),
             'Atrasados agora' => (clone $pending)->where('due_at', '<', now())->count(),
+            'Aguardando atendimento' => (clone $pending)->where('status', 'aguardando')->count(),
             'Encerrados no período' => (clone $closed)->count(),
         ];
         $statuses = (clone $pending)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
