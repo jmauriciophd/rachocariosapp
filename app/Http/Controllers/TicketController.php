@@ -79,10 +79,6 @@ class TicketController
         if ($request->routeIs('tickets.mine') || ($request->routeIs('tickets.index') && $user->role === 'tecnico')) {
             $request->merge(['quick' => $request->input('quick') === 'atrasados' ? 'atrasados' : 'meus']);
         }
-        if ($request->routeIs('tickets.approvals')) {
-            abort_unless($user->allows('tickets.close'), 403);
-            $request->merge(['status' => 'resolvida']);
-        }
         $query = $this->filtered($request);
         $mine = $request->routeIs('tickets.mine') || ($request->routeIs('tickets.index') && $user->role === 'tecnico');
         if ($mine) {

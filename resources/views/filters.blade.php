@@ -28,7 +28,6 @@
     <summary>Filtro Avançado</summary>
     <div class="row g-2">
         @foreach(['sector_id'=>['Setor',$sectors], 'assignee_id'=>['Responsável',$employees], 'status'=>['Status',\App\Models\Ticket::statuses()], 'priority'=>['Prioridade',\App\Models\Ticket::PRIORITIES], 'area'=>['Área',\App\Models\Ticket::AREAS], 'occupancy'=>['Ocupação',\App\Models\Ticket::OCCUPANCY], 'important'=>['Importante',['1'=>'Sim','0'=>'Não']]] as $key => [$label,$options])
-            @continue($key === 'status' && request()->routeIs('tickets.approvals'))
             <div class="col-6 col-md-3">
                 <label for="filter-{{ $key }}" class="form-label">{{ $label }}</label>
                 <select class="form-select" id="filter-{{ $key }}" name="{{ $key }}">
