@@ -6,6 +6,9 @@
             ['Atendente IA', 'atendente ia', null],
             ['Notificações', 'notificações', null],
         ];
+        if (auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico') {
+            array_unshift($systemChoices, ['Abrir chamado', 'abra um chamado', null]);
+        }
         if (auth()->user()->allows('reports.read')) $systemChoices[] = ['Relatórios', 'relatórios', null];
         if (auth()->user()->canAccessRegistry()) $systemChoices[] = ['Cadastros', 'cadastros', null];
     @endphp

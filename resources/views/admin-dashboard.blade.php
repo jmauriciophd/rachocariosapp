@@ -17,7 +17,14 @@
             <h1 class="h2 mb-1">Visão geral</h1>
             <p class="mb-0 text-secondary">Gerencie as demandas do Rancho dos Canários.</p>
         </div>
-        <a class="btn btn-outline-primary" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) Relatório</a>
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            @if(auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico')
+                <a class="btn btn-primary" href="{{ route('tickets.create') }}">@include('icon', ['icon' => 'plus']) Abrir chamado</a>
+            @endif
+            @if(auth()->user()->allows('reports.read'))
+                <a class="btn btn-outline-primary" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) Relatório</a>
+            @endif
+        </div>
     </header>
 
     @include('system-search-form', ['systemSearchTerm' => ''])

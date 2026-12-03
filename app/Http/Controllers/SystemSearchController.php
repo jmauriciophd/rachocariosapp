@@ -17,10 +17,14 @@ final class SystemSearchController
         $term = trim($request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '');
         $normalize = static fn (string $text) => Str::lower(Str::ascii($text));
         $needle = $normalize($term);
+        $canCreate = $user->allows('tickets.create') && $user->role !== 'tecnico';
+        if ($canCreate && preg_match('/^(?:abra|abrir|crie|criar|registre|registrar)\s+(?:(?:um|novo)\s+)*chamado(?:\s+(com ia|manual(?:mente)?))?[.!?]*$/', $needle, $open)) {
+            return redirect()->route(in_array($open[1] ?? '', ['manual', 'manualmente'], true) ? 'tickets.intake' : 'tickets.create');
+        }
         $modules = collect([
             ['Chamados', 'protocolo solicitações manutenção fila cadastro', 'tickets.index', [], true],
             ['Meus chamados', 'atribuídos técnico manutenção', 'tickets.mine', [], true],
-            ['Novo chamado', 'registrar abrir manutenção', 'tickets.create', [], $user->allows('tickets.create') && $user->role !== 'tecnico'],
+            ['Novo chamado', 'registrar abrir manutenção', 'tickets.create', [], $canCreate],
             ['Relatório de manutenção', 'relatórios indicadores tempo funcionário pdf', 'tickets.report', [], $user->allows('reports.read')],
             ['Relatório de atrasados', 'prazo vencidos sla manutenção', 'tickets.report', ['quick' => 'atrasados'], $user->allows('reports.read')],
             ['Base de conhecimento', 'procedimentos documentos manuais faq normas tutoriais', 'knowledge.index', [], true],
