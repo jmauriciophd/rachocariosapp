@@ -1,7 +1,7 @@
 (() => {
-    const form = document.querySelector('[data-ticket-note], [data-ticket-intake]');
+    const form = document.querySelector('[data-ticket-note], [data-ticket-intake], #assistant-chat');
     if (!form) return;
-    const note = form.elements.note || form.elements.description;
+    const note = form.elements.note || form.elements.description || form.elements.message;
     const control = form.querySelector('[data-note-action]');
     const fallback = form.querySelector('[data-note-fallback]');
     const status = form.querySelector('[data-note-status]');
@@ -144,6 +144,21 @@
         window.addEventListener('offline', renderOffline);
         renderOffline();
         example();
+    }
+    if (form.id === 'assistant-chat') {
+        for (const button of form.querySelectorAll('[data-suggestion]')) {
+            button.addEventListener('click', () => {
+                note.value = button.dataset.suggestion;
+                note.dispatchEvent(new Event('input', { bubbles: true }));
+                note.focus();
+            });
+        }
+
+        note.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+            event.preventDefault();
+            if (note.value.trim() && !listening) form.requestSubmit(control);
+        });
     }
     control.hidden = false;
     fallback.hidden = true;
