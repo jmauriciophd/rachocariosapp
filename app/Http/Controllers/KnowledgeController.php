@@ -15,12 +15,18 @@ final class KnowledgeController
     public function index(Request $request)
     {
         $manage = $request->user()->allows('knowledge.manage');
-        $term = $request->validate(['q' => 'nullable|string|max:150'])['q'] ?? '';
+        $search = $request->validate([
+            'q' => 'nullable|string|max:150',
+            'kind' => ['nullable', Rule::in(array_keys(KnowledgeArticle::KINDS))],
+        ]);
+        $term = $search['q'] ?? '';
+        $kind = $search['kind'] ?? null;
         $articles = KnowledgeArticle::query()->when(!$manage, fn ($query) => $query->where('published', true))
+            ->when($kind !== null, fn ($query) => $query->where('kind', $kind))
             ->when($term !== '', fn ($query) => $query->where(fn ($q) =>
                 $q->where('title', 'like', '%'.$term.'%')->orWhere('body', 'like', '%'.$term.'%')))
             ->latest()->paginate(12)->withQueryString();
-        return view('knowledge', compact('articles', 'manage', 'term'));
+        return view('knowledge', compact('articles', 'manage', 'term', 'kind'));
     }
 
     public function save(Request $request, DocumentText $extractor, ?KnowledgeArticle $article = null)

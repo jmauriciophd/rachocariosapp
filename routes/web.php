@@ -82,6 +82,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/relatorio/pdf', [TicketController::class, 'report'])->name('tickets.pdf');
 
     Route::get('/painel', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+    Route::get('/painel/pesquisa', \App\Http\Controllers\SystemSearchController::class)->name('admin.search');
     Route::get('/painel/saude', [SystemHealthController::class, 'show'])->middleware('throttle:12,1')->name('admin.health');
     Route::post('/painel/saude/ollama', [SystemHealthController::class, 'test'])->middleware('throttle:2,1')->name('admin.health.test');
     Route::get('/painel/alertas', [AdminDashboardController::class, 'alerts'])->name('admin.alerts');

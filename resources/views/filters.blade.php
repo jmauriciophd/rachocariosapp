@@ -3,26 +3,34 @@
     @if(!$quickOnly && in_array(request("quick"), ["meus", "livres", "atrasados", "hoje", "hospedes"], true))
         <input type="hidden" name="quick" value="{{ request("quick") }}">
     @endif
-    <div data-quick-search>
-        <label for="filter-q" class="form-label">Pesquisa Rápida de Chamados</label>
-        <div class="d-flex gap-2 mb-2">
-            <input id="filter-q" name="q" type="search" maxlength="100" class="form-control" placeholder="Protocolo, assunto ou palavra do relato" value="{{ is_string(request('q')) ? request('q') : '' }}" aria-controls="quick-search-suggestions" aria-expanded="false" data-quick-query>
-            <button class="btn btn-primary rounded-circle flex-shrink-0 p-2 lh-1" type="submit" title="Pesquisar chamados" aria-label="Pesquisar chamados">
-                <svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5 M5 12l7-7 7 7"/></svg>
-            </button>
-        </div>
-        <div id="quick-search-suggestions" data-quick-suggestions class="mb-2" hidden>
-            <p class="small text-secondary mb-1">Sugestões de pesquisa</p>
-            @foreach(['Ar-condicionado' => 'ar-condicionado', 'Vazamento' => 'vazamento', 'Iluminação' => 'iluminação', 'Cadastro de nomes' => 'nomes'] as $quickLabel => $quickTerm)
-                <button type="button" class="btn btn-sm btn-outline-secondary me-1 mb-1" data-quick-term="{{ $quickTerm }}">{{ $quickLabel }}</button>
-            @endforeach
-            @if(!$quickOnly && isset($tickets))
-                @foreach($tickets->getCollection()->take(3) as $suggestedTicket)
-                    <button type="button" class="btn btn-sm btn-outline-secondary me-1 mb-1" data-quick-term="#{{ $suggestedTicket->id }}">#{{ $suggestedTicket->id }} · {{ \Illuminate\Support\Str::limit($suggestedTicket->title, 45) }}</button>
-                @endforeach
-            @endif
-        </div>
-    </div>
+    @php
+        $isReportSearch = request()->routeIs('tickets.report');
+        $searchChoices = $isReportSearch ? [
+            ['Atrasados', null, route('tickets.report', ['quick' => 'atrasados'])],
+            ['Abertos hoje', null, route('tickets.report', ['quick' => 'hoje'])],
+            ['Em andamento', null, route('tickets.report', ['status' => 'andamento'])],
+            ['Concluídos', null, route('tickets.report', ['status' => 'concluida'])],
+            ['Tempo por funcionário', null, '#report-hours'],
+        ] : [
+            ['Ar-condicionado', 'ar-condicionado', null],
+            ['Vazamento', 'vazamento', null],
+            ['Iluminação', 'iluminação', null],
+            ['Cadastro de nomes', 'nomes', null],
+        ];
+        if (!$isReportSearch && !$quickOnly && isset($tickets)) {
+            foreach ($tickets->getCollection()->take(3) as $suggestedTicket) {
+                $searchChoices[] = ['#'.$suggestedTicket->id.' · '.\Illuminate\Support\Str::limit($suggestedTicket->title, 45), '#'.$suggestedTicket->id, null];
+            }
+        }
+    @endphp
+    @include('search-composer', [
+        'searchId' => 'filter-q',
+        'searchLabel' => $isReportSearch ? 'Pesquisar em relatórios' : 'Pesquisa Rápida de Chamados',
+        'searchHint' => $isReportSearch ? 'Sugestões de relatórios' : 'Sugestões de chamados',
+        'searchPlaceholder' => $isReportSearch ? 'Filtre o relatório por protocolo, assunto ou local' : 'Protocolo, assunto ou palavra do relato',
+        'searchValue' => is_string(request('q')) ? request('q') : '',
+        'searchChoices' => $searchChoices,
+    ])
     @unless($quickOnly)
     <details class="queue-filters mb-0">
     <summary>Filtro Avançado</summary>
@@ -50,4 +58,3 @@
     </details>
     @endunless
 </form>
-<script defer src="{{ asset('assets/ticket-quick-search.js') }}"></script>

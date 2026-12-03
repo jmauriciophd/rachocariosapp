@@ -50,7 +50,7 @@ class TicketController
         if (!empty($filters['q'])) {
             $term = $filters['q'];
             $query->where(function (Builder $nested) use ($term) {
-                if (preg_match('/^#?([0-9]{1,16})$/', $term, $matches)) {
+                if (preg_match('/^(?:(?:chamado|protocolo)\s+)?#?\s*([0-9]{1,16})$/iu', $term, $matches)) {
                     $nested->where('id', (int) $matches[1]);
                     return;
                 }
@@ -127,7 +127,10 @@ class TicketController
                 'Content-Disposition' => 'attachment; filename="relatorio-manutencao.pdf"',
             ]);
         }
-        return view('report', compact('counts', 'overdue', 'hours') + $this->filterOptions());
+        $reportTickets = $request->filled('q')
+            ? (clone $query)->orderByDesc('id')->simplePaginate(8, ['id', 'title', 'status'], 'chamados')->withQueryString()
+            : null;
+        return view('report', compact('counts', 'overdue', 'hours', 'reportTickets') + $this->filterOptions());
     }
 
     public function export(Request $request)

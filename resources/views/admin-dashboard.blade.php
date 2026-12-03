@@ -20,13 +20,7 @@
         <a class="btn btn-outline-primary" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) Relatório</a>
     </header>
 
-    <form method="get" action="{{ route('tickets.index') }}" class="surface p-3">
-        <label for="dashboard-search" class="form-label">Pesquisa Rápida de Chamados</label>
-        <div class="d-flex gap-2">
-            <input class="form-control" id="dashboard-search" name="q" type="search" maxlength="100" placeholder="Número, título ou local">
-            <button class="btn btn-primary">Pesquisar</button>
-        </div>
-    </form>
+    @include('system-search-form', ['systemSearchTerm' => ''])
 
     <section class="overview-metrics" aria-label="Indicadores">
         @foreach($stats as $label => $value)
