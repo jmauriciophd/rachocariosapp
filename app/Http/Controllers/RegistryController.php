@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccessProfile;
 use App\Models\HotelLocation;
 use App\Models\RequestType;
 use App\Models\Sector;
@@ -22,12 +23,13 @@ class RegistryController
     {
         abort_unless($request->user()->canAccessRegistry(), 403);
 
-        $employees = User::query()->orderBy('name')->paginate(15, ['*'], 'funcionarios')->withQueryString();
+        $employees = User::query()->employees()->orderBy('name')->paginate(15, ['*'], 'funcionarios')->withQueryString();
         $locations = HotelLocation::query()->orderBy('name')->paginate(15, ['*'], 'locais')->withQueryString();
 
         $sectors = Sector::query()->orderBy('name')->get();
         $types = RequestType::query()->with('sector')->orderBy('name')->get();
-        return view('registries', compact('employees', 'locations', 'sectors', 'types'));
+        $profiles = $this->employeeProfiles($request->user());
+        return view('registries', compact('employees', 'locations', 'sectors', 'types', 'profiles'));
     }
 
     public function employee(Request $request)
@@ -38,10 +40,11 @@ class RegistryController
             $request->merge(['email' => mb_strtolower(trim($request->input('email')))]);
         }
 
+        $profiles = $this->employeeProfiles($request->user());
         $data = $request->validate([
             'name' => 'required|string|max:100',
-            'email' => 'required|email|max:190|unique:users',
-            'role' => ['required', Rule::in(array_keys(User::ROLES))],
+            'email' => ['required', 'email', 'max:190', 'unique:users', Rule::notIn(array_filter([User::masterEmail()]))],
+            'role' => ['required', Rule::in($profiles->keys()->all())],
             'sector_id' => 'required_unless:role,gestor|nullable|integer|exists:sectors,id',
             'phone' => ['nullable', 'string', 'max:25', 'regex:/^\+?[0-9() .-]{8,24}$/'],
             'password' => ['bail', 'required', 'string', 'min:12', 'max:72', 'confirmed', function ($attribute, $value, $fail) {
@@ -51,13 +54,26 @@ class RegistryController
             }],
         ]);
 
-        abort_if($data['role'] !== 'recepcao' && $data['role'] !== 'tecnico' && !$request->user()->isAdmin(), 403);
+        $profile = $profiles->get($data['role']);
+        $data['role'] = $profile->base_role;
+        $data['access_profile_key'] = $profile->code === $profile->base_role ? null : $profile->code;
         DB::transaction(function () use ($request, $data) {
             $employee = User::create($data);
-            Operations::audit($request->user(), 'user.created', $employee->id, ['role' => $employee->role, 'sector_id' => $employee->sector_id]);
+            Operations::audit($request->user(), 'user.created', $employee->id, ['role' => $employee->role, 'profile' => $employee->profileKey(), 'sector_id' => $employee->sector_id]);
         });
 
         return redirect()->route('registries.index')->with('success', 'Funcionário cadastrado.');
+    }
+
+    private function employeeProfiles(User $actor): \Illuminate\Support\Collection
+    {
+        if ($actor->isAdmin() && $actor->allows('users.roles')) {
+            return AccessProfile::catalog();
+        }
+
+        return AccessProfile::catalog()->filter(fn (AccessProfile $profile) =>
+            in_array($profile->code, ['recepcao', 'tecnico'], true)
+            && collect($profile->allowed())->every(fn (string $permission) => $actor->allows($permission)));
     }
 
     public function location(Request $request)
@@ -77,7 +93,7 @@ class RegistryController
 
     public function employeeSector(Request $request, User $employee)
     {
-        abort_unless($request->user()->allows('users.edit') && ($request->user()->isAdmin() || !$employee->isAdmin()), 403);
+        abort_unless($request->user()->allows('users.edit') && !$employee->isMasterAccount() && ($request->user()->isAdmin() || !$employee->isAdmin()), 403);
         $data = $request->validate(['sector_id' => 'required|integer|exists:sectors,id']);
         DB::transaction(function () use ($request, $employee, $data) {
             $previous = $employee->sector_id;

@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 class TicketController
 {
-    private function filtered(Request $request): Builder
+    private function validatedFilters(Request $request): array
     {
         $filters = $request->validate([
             'q' => 'nullable|string|max:100',
@@ -37,6 +37,12 @@ class TicketController
             'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
         ]);
 
+        return array_filter($filters, static fn ($value) => $value !== null && $value !== '');
+    }
+
+    private function filtered(Request $request, ?array $filters = null): Builder
+    {
+        $filters ??= $this->validatedFilters($request);
         $query = Ticket::visibleTo($request->user());
         foreach (['status', 'priority', 'area', 'occupancy', 'location', 'important', 'sector_id', 'assignee_id'] as $field) {
             if (isset($filters[$field])) {
@@ -58,7 +64,7 @@ class TicketController
                 $query->where('completed_at', '<', \Illuminate\Support\Carbon::parse($filters['closed_to'])->addDay()->startOfDay());
             }
         }
-        if (!empty($filters['q'])) {
+        if (isset($filters['q'])) {
             $term = $filters['q'];
             $query->where(function (Builder $nested) use ($term) {
                 if (preg_match('/^(?:(?:chamado|protocolo)\s+)?#?\s*([0-9]{1,16})$/iu', $term, $matches)) {
@@ -112,25 +118,36 @@ class TicketController
     {
         return [
             'sectors' => Sector::query()->orderBy('name')->pluck('name', 'id')->all(),
-            'employees' => User::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'employees' => User::query()->employees()->orderBy('name')->pluck('name', 'id')->all(),
         ];
     }
 
     public function report(Request $request)
     {
         abort_unless($request->user()->allows($request->routeIs('tickets.pdf') ? 'reports.export' : 'reports.read'), 403);
-        $query = $this->filtered($request);
+        $filters = $this->validatedFilters($request);
+        $query = $this->filtered($request, $filters);
+        $periodStart = $periodEnd = null;
+        if ($filters === []) {
+            $periodEnd = today();
+            $periodStart = $periodEnd->copy()->subDays(29);
+            $query->where('created_at', '>=', $periodStart)
+                ->where('created_at', '<', $periodEnd->copy()->addDay());
+        }
         $counts = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
         $overdue = (clone $query)->where('status', '!=', 'concluida')->where('due_at', '<', now())->count();
         $hours = DB::table('ticket_events')
             ->join('users', 'users.id', '=', 'ticket_events.user_id')
             ->whereIn('ticket_id', (clone $query)->select('tickets.id'))
+            ->whereIn('ticket_events.user_id', User::query()->employees()->select('id'))
             ->where('minutes', '>', 0)
             ->selectRaw('users.name, SUM(minutes) AS total')
             ->groupBy('users.id', 'users.name')->orderBy('users.name')->get();
+        $tickets = (clone $query)->orderByDesc('id');
         if ($request->routeIs('tickets.pdf')) {
             $pdf = new \Dompdf\Dompdf(['isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans']);
-            $pdf->loadHtml(view('report-pdf', compact('counts', 'overdue', 'hours'))->render(), 'UTF-8');
+            $reportTickets = $tickets->get(['id', 'title', 'status', 'created_at']);
+            $pdf->loadHtml(view('report-pdf', compact('counts', 'overdue', 'hours', 'reportTickets', 'periodStart', 'periodEnd'))->render(), 'UTF-8');
             $pdf->setPaper('A4');
             $pdf->render();
             return response($pdf->output(), 200, [
@@ -138,10 +155,9 @@ class TicketController
                 'Content-Disposition' => 'attachment; filename="relatorio-manutencao.pdf"',
             ]);
         }
-        $reportTickets = $request->filled('q')
-            ? (clone $query)->orderByDesc('id')->simplePaginate(8, ['id', 'title', 'status'], 'chamados')->withQueryString()
-            : null;
-        return view('report', compact('counts', 'overdue', 'hours', 'reportTickets') + $this->filterOptions());
+        $reportTickets = $tickets->simplePaginate(8, ['id', 'title', 'status'], 'chamados')->appends($filters);
+
+        return view('report', compact('counts', 'overdue', 'hours', 'reportTickets', 'filters', 'periodStart', 'periodEnd') + $this->filterOptions());
     }
 
     public function export(Request $request)
@@ -252,7 +268,7 @@ class TicketController
         $this->ensureVisible($request, $ticket);
         $ticket->load(['assignee', 'events.author', 'requester', 'approver', 'sector', 'requestType']);
         $available = $request->user()->managesSector($ticket)
-            ? User::query()->where('active', true)->whereNotIn('role', ['recepcao'])->orderBy('name')->get()
+            ? User::query()->employees()->where('active', true)->whereNotIn('role', ['recepcao'])->orderBy('name')->get()
             : collect();
         $sectors = Sector::orderBy('name')->get();
 
@@ -390,7 +406,7 @@ class TicketController
                         // A triagem e a atribuição são concluídas na mesma transação.
                     case 'atribuir':
                         abort_unless(in_array($current->status, ['aguardando', 'andamento'], true), 409);
-                        $employee = User::query()->where('active', true)->findOrFail($data['assignee_id']);
+                        $employee = User::query()->employees()->where('active', true)->findOrFail($data['assignee_id']);
                         abort_unless($employee->role !== 'recepcao' && $employee->allows('tickets.edit') &&
                             (int) $employee->sector_id === (int) $current->sector_id, 422, 'Selecione um colaborador ativo do setor com permissão de execução.');
                         $note = ($current->assignee?->name ?? 'Sem responsável').' → '.$employee->name;

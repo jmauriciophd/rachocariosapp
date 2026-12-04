@@ -75,3 +75,20 @@ Para habilitar o complemento por instalação, após aprovação do cliente:
 Provedores externos configurados em versões anteriores não são consultados nesta
 versão. Nenhum dado legado é apagado. Com o complemento desligado, menus, busca e
 rotas protegidas não disponibilizam o Atendente IA, a geração de rascunho ou o MCP.
+
+## Perfis, conta Master e relatório
+
+Execute `php artisan migrate` ao atualizar. Os quatro perfis existentes começam com
+as mesmas permissões padrão de antes. Em **Permissões → Perfis de acesso**, o
+administrador pode editar esses padrões ou criar perfis de Recepção, Executor e
+Chefe de setor. A coluna **Do perfil** mostra os padrões do perfil selecionado;
+as exceções individuais de permissão ou negação continuam separadas.
+
+O e-mail reservado em `RANCHO_MASTER_EMAIL` identifica a conta de operação técnica.
+Ela continua podendo entrar e usar o Painel Master, mas não aparece em cadastros de
+funcionários, permissões individuais nem como opção de responsável. As ações antigas
+continuam no histórico e na auditoria.
+
+**Relatório → Exportar PDF** usa os mesmos filtros aplicados na tela, sem limitar às
+linhas da página atual. Se não houver filtros, a tela e o PDF usam os últimos 30
+dias corridos pela data de abertura, incluindo hoje.

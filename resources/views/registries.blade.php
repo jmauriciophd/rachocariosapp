@@ -49,9 +49,8 @@
                 <label for="role">Perfil</label>
                 <select class="form-select" id="role" name="role" required>
                     <option value="">Selecione</option>
-                    @foreach(\App\Models\User::ROLES as $key => $label)
-                        @continue(!$registryUser->isAdmin() && !in_array($key, ['recepcao', 'tecnico']))
-                        <option value="{{ $key }}" @selected(old('role') === $key)>{{ $label }}</option>
+                    @foreach($profiles as $profile)
+                        <option value="{{ $profile->code }}" @selected(old('role') === $profile->code)>{{ $profile->name }}</option>
                     @endforeach
                 </select>
                 <label for="sector_id">Setor (obrigatório para o operacional)</label>
@@ -72,7 +71,7 @@
             <ul class="list-group list-group-flush">
                 @forelse($employees as $employee)
                     <li class="list-group-item">
-                        <strong>{{ $employee->name }}</strong> · {{ \App\Models\User::ROLES[$employee->role] }}
+                        <strong>{{ $employee->name }}</strong> · {{ $employee->profileName() }}
                         <div class="small text-break">{{ $employee->email }} @if($employee->phone) · {{ $employee->phone }} @endif</div>
                         @if($registryUser->allows('users.edit') && (!$employee->isAdmin() || $registryUser->id === $employee->id))
                         <form method="post" action="{{ route('operations.employee', $employee) }}" class="row g-2 mt-1">@csrf

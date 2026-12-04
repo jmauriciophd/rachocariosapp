@@ -38,18 +38,18 @@
                 @if(app(\App\Services\LocalAiAccess::class)->enabled())
                     <a class="nav-link" href="{{ route('assistant.index') }}">@include('icon', ['icon' => 'person']) <span>Atendente IA</span></a>
                 @endif
-                @if(app(\App\Services\LocalAiAccess::class)->canManage(auth()->user()))
-                    <a class="nav-link" href="{{ route('master.local-ai') }}">@include('icon', ['icon' => 'settings']) <span>Painel Master</span></a>
-                @endif
                 @if(auth()->user()->allows('reports.read'))
                     <a class="nav-link" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) <span>Relatório</span></a>
                 @endif
                 @if(auth()->user()->allows('settings.categories') || auth()->user()->allows('settings.status') || auth()->user()->allows('settings.sla'))
-                    <a class="nav-link" href="{{ route('operations.rules') }}"><span>Regras operacionais</span></a>
+                    <a class="nav-link" href="{{ route('operations.rules') }}">@include('icon', ['icon' => 'rules']) <span>Regras operacionais</span></a>
                 @endif
                 @if(auth()->user()->canAccessRegistry())
                     <a class="nav-link" href="{{ route('registries.index') }}">@include('icon', ['icon' => 'settings']) <span>Cadastros</span></a>
                     @if(auth()->user()->isAdmin() && auth()->user()->allows('users.roles'))<a class="nav-link" href="{{ route('operations.permissions') }}"><span>Permissões</span></a>@endif
+                @endif
+                @if(app(\App\Services\LocalAiAccess::class)->canManage(auth()->user()))
+                    <a class="nav-link" href="{{ route('master.local-ai') }}">@include('icon', ['icon' => 'settings']) <span>Painel Master</span></a>
                 @endif
             </nav>
             <div class="sidebar-account">

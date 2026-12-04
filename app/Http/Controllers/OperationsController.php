@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccessProfile;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Operations;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 final class OperationsController
@@ -14,18 +16,66 @@ final class OperationsController
     public function permissions(Request $request)
     {
         abort_unless($request->user()->isAdmin() && $request->user()->allows('users.roles'), 403);
-        $employees = User::orderBy('name')->paginate(10);
-        return view('permissions', compact('employees'));
+        $employees = User::query()->employees()->orderBy('name')->paginate(10);
+        $profiles = AccessProfile::catalog();
+
+        return view('permissions', compact('employees', 'profiles'));
+    }
+
+    public function createProfile(Request $request)
+    {
+        $actor = $request->user();
+        abort_unless($actor->isAdmin() && $actor->allows('users.roles'), 403);
+        $data = $request->validate([
+            'name' => 'required|string|max:100|unique:access_profiles,name',
+            'base_role' => ['required', Rule::in(['recepcao', 'tecnico', 'chefe'])],
+            'permissions' => 'nullable|array',
+            'permissions.*' => ['distinct', Rule::in(array_diff(array_keys(User::PERMISSIONS), ['users.roles']))],
+        ]);
+        DB::transaction(function () use ($actor, $data) {
+            $profile = AccessProfile::create([
+                'code' => 'perfil_'.strtolower(Str::random(24)),
+                'name' => $data['name'], 'base_role' => $data['base_role'],
+                'permissions' => array_values($data['permissions'] ?? []),
+            ]);
+            Operations::audit($actor, 'profile.created', $profile->id, ['after' => $profile->only(['name', 'base_role', 'permissions'])]);
+        });
+
+        return redirect()->route('operations.permissions')->with('success', 'Perfil criado. Já pode ser selecionado em Permissões e Cadastros.');
+    }
+
+    public function updateProfile(Request $request, AccessProfile $profile)
+    {
+        $actor = $request->user();
+        abort_unless($actor->isAdmin() && $actor->allows('users.roles'), 403);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100', Rule::unique('access_profiles')->ignore($profile)],
+            'permissions' => 'nullable|array',
+            'permissions.*' => ['distinct', Rule::in(array_diff(array_keys(User::PERMISSIONS), ['users.roles']))],
+        ]);
+        DB::transaction(function () use ($actor, $profile, $data) {
+            $current = AccessProfile::query()->lockForUpdate()->findOrFail($profile->id);
+            $before = $current->only(['name', 'permissions']);
+            $allowed = array_values($data['permissions'] ?? []);
+            if ($current->code === 'gestor') {
+                $allowed = array_values(array_unique([...$allowed, 'users.roles']));
+            }
+            $current->update(['name' => $data['name'], 'permissions' => $allowed]);
+            Operations::audit($actor, 'profile.updated', $current->id, ['before' => $before, 'after' => $current->only(array_keys($before))]);
+        });
+
+        return redirect()->route('operations.permissions')->with('success', 'Permissões padrão do perfil atualizadas.');
     }
 
     public function savePermissions(Request $request, User $employee)
     {
         $actor = $request->user();
-        abort_unless($actor->isAdmin() && $actor->allows('users.roles') && !$employee->isAdmin(), 403);
+        abort_unless($actor->isAdmin() && $actor->allows('users.roles') && !$employee->isAdmin() && !$employee->isMasterAccount(), 403);
+        $profiles = AccessProfile::catalog()->reject(fn (AccessProfile $profile) => $profile->base_role === 'gestor');
         $data = $request->validate([
-            'role' => ['required', Rule::in(['recepcao', 'tecnico', 'chefe'])],
-            'allow' => 'nullable|array', 'allow.*' => [Rule::in(array_keys(User::PERMISSIONS))],
-            'deny' => 'nullable|array', 'deny.*' => [Rule::in(array_keys(User::PERMISSIONS))],
+            'role' => ['required', Rule::in($profiles->keys()->all())],
+            'allow' => 'nullable|array', 'allow.*' => [Rule::in(array_diff(array_keys(User::PERMISSIONS), ['users.roles']))],
+            'deny' => 'nullable|array', 'deny.*' => [Rule::in(array_diff(array_keys(User::PERMISSIONS), ['users.roles']))],
             'active' => 'required|boolean',
         ]);
         $allow = $data['allow'] ?? [];
@@ -33,15 +83,17 @@ final class OperationsController
         if (array_intersect($allow, $deny)) {
             return back()->withErrors(['permissions' => 'Cada permissão deve ter apenas uma decisão.']);
         }
-        DB::transaction(function () use ($actor, $employee, $data, $allow, $deny) {
+        $profile = $profiles->get($data['role']);
+        DB::transaction(function () use ($actor, $employee, $profile, $data, $allow, $deny) {
             $target = User::query()->lockForUpdate()->findOrFail($employee->id);
-            abort_if($target->isAdmin(), 403);
+            abort_if($target->isAdmin() || $target->isMasterAccount(), 403);
             abort_if($target->active !== (bool) $data['active'] && !$actor->allows('users.disable'), 403);
-            if ($data['role'] === 'chefe') {
+            if ($profile->base_role === 'chefe') {
                 abort_unless($target->sector_id, 422, 'Defina o setor do chefe em Cadastros.');
             }
-            $previous = $target->only(['role', 'active', 'permission_overrides']);
-            $target->role = $data['role'];
+            $previous = $target->only(['role', 'access_profile_key', 'active', 'permission_overrides']);
+            $target->role = $profile->base_role;
+            $target->access_profile_key = $profile->code === $profile->base_role ? null : $profile->code;
             $target->active = (bool) $data['active'];
             $target->permission_overrides = array_fill_keys($allow, true) + array_fill_keys($deny, false);
             $target->save();
@@ -60,11 +112,11 @@ final class OperationsController
     public function employee(Request $request, User $employee)
     {
         $actor = $request->user();
-        abort_unless($actor->allows('users.edit') && (!$employee->isAdmin() || $actor->id === $employee->id), 403);
-        $request->merge(['email' => is_string($request->input('email')) ? mb_strtolower($request->input('email')) : null]);
+        abort_unless($actor->allows('users.edit') && !$employee->isMasterAccount() && (!$employee->isAdmin() || $actor->id === $employee->id), 403);
+        $request->merge(['email' => is_string($request->input('email')) ? mb_strtolower(trim($request->input('email'))) : null]);
         $data = $request->validate([
             'name' => 'required|string|max:100',
-            'email' => ['required', 'email', 'max:190', Rule::unique('users')->ignore($employee)],
+            'email' => ['required', 'email', 'max:190', Rule::unique('users')->ignore($employee), Rule::notIn(array_filter([User::masterEmail()]))],
         ]);
         DB::transaction(function () use ($actor, $employee, $data) {
             $before = $employee->only(array_keys($data));
@@ -77,11 +129,11 @@ final class OperationsController
     public function active(Request $request, User $employee)
     {
         $actor = $request->user();
-        abort_unless($actor->allows('users.disable') && !$employee->isAdmin() && $actor->id !== $employee->id, 403);
+        abort_unless($actor->allows('users.disable') && !$employee->isMasterAccount() && !$employee->isAdmin() && $actor->id !== $employee->id, 403);
         $active = (bool) $request->validate(['active' => 'required|boolean'])['active'];
         DB::transaction(function () use ($actor, $employee, $active) {
             $target = User::query()->lockForUpdate()->findOrFail($employee->id);
-            abort_if($target->isAdmin(), 403);
+            abort_if($target->isAdmin() || $target->isMasterAccount(), 403);
             $before = $target->active;
             $target->active = $active;
             if (!$active) {

@@ -17,12 +17,10 @@ final class LocalAiAccess
 
     public function canManage(?User $user): bool
     {
-        $email = trim((string) config('hotel.master_email'));
         $hash = (string) config('hotel.master_password_hash');
 
-        return $user && $user->active && $user->isAdmin() && $email !== ''
-            && password_get_info($hash)['algo'] !== null
-            && hash_equals(strtolower($email), strtolower((string) $user->email));
+        return $user && $user->active && $user->isAdmin() && $user->isMasterAccount()
+            && password_get_info($hash)['algo'] !== null;
     }
 
     public function verifyMasterPassword(string $password): bool

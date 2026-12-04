@@ -44,7 +44,7 @@ final class Operations
 
     public static function notifyTriage(Ticket $ticket): void
     {
-        $recipients = User::query()->where('active', true)->where(function ($query) use ($ticket) {
+        $recipients = User::query()->employees()->where('active', true)->where(function ($query) use ($ticket) {
             $query->where(fn ($scope) => $scope->where('role', 'chefe')->where('sector_id', $ticket->sector_id))
                 ->orWhere(fn ($scope) => $scope->where('role', 'gestor')
                     ->where(fn ($sector) => $sector->whereNull('sector_id')->orWhere('sector_id', $ticket->sector_id)));

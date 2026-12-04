@@ -126,6 +126,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/regras-operacionais', [OperationsController::class, 'rules'])->name('operations.rules');
     Route::post('/regras-operacionais/{type}', [OperationsController::class, 'saveRule'])->name('operations.rules.save');
     Route::get('/permissoes', [OperationsController::class, 'permissions'])->name('operations.permissions');
+    Route::post('/perfis', [OperationsController::class, 'createProfile'])->name('operations.profiles.create');
+    Route::post('/perfis/{profile}', [OperationsController::class, 'updateProfile'])->name('operations.profiles.update');
     Route::post('/usuarios/{employee}/dados', [OperationsController::class, 'employee'])->name('operations.employee');
     Route::post('/usuarios/{employee}/situacao', [OperationsController::class, 'active'])->name('operations.employee.active');
     Route::post('/permissoes/{employee}', [OperationsController::class, 'savePermissions'])->name('operations.permissions.save');
