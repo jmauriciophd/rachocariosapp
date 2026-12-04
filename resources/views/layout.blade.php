@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#204b42">
     <link rel="manifest" href="{{ asset('rancho.webmanifest') }}?v=marca-completa">
     <link rel="apple-touch-icon" href="{{ asset('assets/rancho-marca-192.png') }}">
-    <script defer src="{{ asset('assets/rancho-app.js') }}" data-worker="{{ asset('rancho-sw.js') }}"></script>
+    <script defer src="{{ asset('assets/rancho-app.js') }}?v=2" data-worker="{{ asset('rancho-sw.js') }}"></script>
     <link rel="stylesheet" href="{{ asset('assets/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/hotel.css') }}?v={{ filemtime(public_path('assets/hotel.css')) }}">
     <link rel="stylesheet" href="{{ asset('assets/painel-rancho.css') }}?v={{ filemtime(public_path('assets/painel-rancho.css')) }}">

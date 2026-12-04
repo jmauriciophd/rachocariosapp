@@ -27,9 +27,9 @@ Route::get('/login', fn () => response()->file(public_path('offline-app.html')))
 Route::get('/cadastro', fn () => response()->file(public_path('offline-app.html')))->name('mobile.create');
 Route::get('/licenca/renovar', [LicenseController::class, 'show'])->name('licenca.show');
 Route::post('/licenca/renovar', [LicenseController::class, 'renew'])
-    ->middleware('throttle:8,1')->name('licenca.renovar');
+    ->middleware('throttle:8,1,license-renew')->name('licenca.renovar');
 
-Route::middleware(['signed', 'throttle:30,1'])->group(function () {
+Route::middleware(['signed', 'throttle:30,1,guest-tickets'])->group(function () {
     Route::get('/hospede/{location}', [GuestController::class, 'show'])->name('guest.show');
     Route::post('/hospede/{location}/{submission}', [GuestController::class, 'store'])->name('guest.store');
 });
@@ -66,7 +66,7 @@ Route::middleware('guest')->group(function () {
             $response = redirect()->intended(route(Auth::user()->allows('reports.dashboard') ? 'admin.dashboard' : 'tickets.index'));
         }
         return $response->cookie('rancho_device', $device, 0, null, null, $request->isSecure(), true, false, 'Lax');
-    })->name('login.store')->middleware('throttle:30,1');
+    })->name('login.store')->middleware('throttle:30,1,web-login');
 });
 
 Route::middleware('auth')->group(function () {
@@ -78,16 +78,16 @@ Route::middleware('auth')->group(function () {
     })->name('logout');
 
     Route::get('/verificacao', [TwoFactorController::class, 'show'])->name('rancho.2fa');
-    Route::post('/verificacao', [TwoFactorController::class, 'verify'])->middleware('throttle:5,15')->name('rancho.2fa.verify');
+    Route::post('/verificacao', [TwoFactorController::class, 'verify'])->middleware('throttle:5,15,web-two-factor')->name('rancho.2fa.verify');
     Route::get('/sincronizacao', fn (Request $request) => response()->json(['user' => $request->user()->id, 'token' => csrf_token()]))->name('rancho.sync');
-    Route::post('/chamados/ia', TicketAiController::class)->middleware([RequireLocalAi::class, 'throttle:8,1'])->name('tickets.ai');
+    Route::post('/chamados/ia', TicketAiController::class)->middleware([RequireLocalAi::class, 'throttle:8,1,ai-draft'])->name('tickets.ai');
     Route::get('/relatorio/pdf', [TicketController::class, 'report'])->name('tickets.pdf');
 
     Route::get('/painel', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
     Route::get('/painel/pesquisa', \App\Http\Controllers\SystemSearchController::class)->name('admin.search');
-    Route::get('/painel/saude', [SystemHealthController::class, 'show'])->middleware('throttle:12,1')->name('admin.health');
+    Route::get('/painel/saude', [SystemHealthController::class, 'show'])->middleware('throttle:12,1,system-health')->name('admin.health');
     Route::get('/painel/saude/ollama', fn () => redirect()->route('admin.health'))->name('admin.health.test.page');
-    Route::post('/painel/saude/ollama', [SystemHealthController::class, 'test'])->middleware([RequireLocalAi::class, 'throttle:2,1'])->name('admin.health.test');
+    Route::post('/painel/saude/ollama', [SystemHealthController::class, 'test'])->middleware([RequireLocalAi::class, 'throttle:2,1,ollama-test'])->name('admin.health.test');
     Route::get('/painel/alertas', [AdminDashboardController::class, 'alerts'])->name('admin.alerts');
 
     Route::get('/cadastros', [RegistryController::class, 'index'])->name('registries.index');
@@ -108,13 +108,13 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware(RequireLocalAi::class)->group(function () {
         Route::get('/atendente-ia', [AssistantController::class, 'index'])->name('assistant.index');
-        Route::get('/atendente-ia/status', [AssistantController::class, 'status'])->middleware('throttle:15,1')->name('assistant.status');
+        Route::get('/atendente-ia/status', [AssistantController::class, 'status'])->middleware('throttle:15,1,assistant-status')->name('assistant.status');
         Route::get('/atendente-ia/indicadores', [AssistantController::class, 'dashboard'])->name('assistant.dashboard');
-        Route::post('/atendente-ia/testar', [AssistantController::class, 'test'])->middleware('throttle:4,1')->name('assistant.test');
-        Route::post('/atendente-ia/mensagem', [AssistantController::class, 'message'])->middleware('throttle:12,1')->name('assistant.message');
+        Route::post('/atendente-ia/testar', [AssistantController::class, 'test'])->middleware('throttle:4,1,assistant-test')->name('assistant.test');
+        Route::post('/atendente-ia/mensagem', [AssistantController::class, 'message'])->middleware('throttle:12,1,assistant-chat')->name('assistant.message');
         Route::post('/atendente-ia/{turn}/confirmar', [AssistantController::class, 'confirm'])->name('assistant.confirm');
         Route::post('/atendente-ia/{turn}/avaliar', [AssistantController::class, 'rate'])->name('assistant.rate');
-        Route::post('/interno/mcp', AssistantMcpController::class)->middleware('throttle:30,1')->name('assistant.mcp');
+        Route::post('/interno/mcp', AssistantMcpController::class)->middleware('throttle:30,1,assistant-mcp')->name('assistant.mcp');
     });
     Route::get('/procedimentos', [KnowledgeController::class, 'index'])->name('knowledge.index');
     Route::post('/procedimentos', [KnowledgeController::class, 'save'])->name('knowledge.save');
@@ -133,7 +133,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/usuarios/{employee}/situacao', [OperationsController::class, 'active'])->name('operations.employee.active');
     Route::post('/permissoes/{employee}', [OperationsController::class, 'savePermissions'])->name('operations.permissions.save');
     Route::get('/notificacoes', [OperationsController::class, 'notices'])->name('operations.notices');
-    Route::get('/notificacoes/contagem', [OperationsController::class, 'noticeCount'])->middleware('throttle:12,1')->name('operations.notices.count');
+    Route::get('/notificacoes/contagem', [OperationsController::class, 'noticeCount'])->middleware('throttle:12,1,notice-count')->name('operations.notices.count');
     Route::post('/notificacoes/lidas', [OperationsController::class, 'markNotices'])->name('operations.notices.read');
     Route::post('/chamados/{ticket}/arquivar', [TicketController::class, 'archive'])->name('tickets.archive');
     Route::get('/chamados/{ticket}/anexo/{event}', [TicketController::class, 'attachment'])->whereNumber('event')->name('tickets.attachment');

@@ -8,4 +8,4 @@
     <a href="{{ route('mobile.create') }}" class="ms-1">Operação offline</a>
     <button type="button" class="btn btn-sm btn-outline-primary" data-install-app>Instalar aplicativo</button>
 </div>
-<script defer src="{{ asset('assets/operations.js') }}?v=2"></script>
+<script defer src="{{ asset('assets/operations.js') }}?v=3"></script>

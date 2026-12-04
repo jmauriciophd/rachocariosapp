@@ -19,4 +19,4 @@
         <div class="col-12 col-sm-6 col-xl-3"><h3 class="h6">Sincronização offline</h3><p class="small" data-health-sync>—</p></div>
     </div>
 </section>
-<script defer src="{{ asset('assets/system-health.js') }}?v=2"></script>
+<script defer src="{{ asset('assets/system-health.js') }}?v=3"></script>

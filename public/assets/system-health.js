@@ -53,6 +53,10 @@
                 headers: {Accept: 'application/json', 'X-CSRF-TOKEN': panel.querySelector('[name="_token"]').value},
                 signal: AbortSignal.timeout(45000),
             });
+            if (response.status === 429) {
+                const seconds = Number(response.headers.get('Retry-After'));
+                throw new Error(seconds > 0 ? 'Aguarde ' + seconds + ' s antes de testar de novo.' : 'Limite de testes atingido. Aguarde um minuto.');
+            }
             if (response.status === 422) throw new Error('Configure o modelo do Ollama antes de testar.');
             if (!response.ok) throw new Error('Não foi possível executar o teste.');
             const result = await response.json();

@@ -1,11 +1,10 @@
 const scope = self.registration.scope;
 const cachePrefix = 'rancho-offline:' + scope + ':';
-const cacheName = cachePrefix + '6';
+const cacheName = cachePrefix + '7';
 const shell = new URL('offline-app.html', scope).href;
-const assets = [
+const requiredAssets = [
     shell,
     ...[
-        'assets/bootstrap.min.css',
         'assets/rancho-app.js',
         'assets/rancho-offline.js',
         'assets/rancho-offline-operations.js',
@@ -15,10 +14,16 @@ const assets = [
         'rancho.webmanifest',
     ].map(path => new URL(path, scope).href),
 ];
+const optionalAssets = [new URL('assets/bootstrap.min.css', scope).href];
+const assets = [...requiredAssets, ...optionalAssets];
 const offlineRoutes = ['login', 'cadastro', 'offline-app.html'].map(path => new URL(path, scope).pathname);
 
 self.addEventListener('install', event => {
-    event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+    event.waitUntil((async () => {
+        const cache = await caches.open(cacheName);
+        await cache.addAll(requiredAssets);
+        await Promise.allSettled(optionalAssets.map(url => cache.add(url)));
+    })());
 });
 
 self.addEventListener('activate', event => {
@@ -30,11 +35,13 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
     const {request} = event;
     if (request.method !== 'GET' || !request.url.startsWith(scope)) return;
-    if (request.mode !== 'navigate' && !assets.includes(request.url)) return;
+    const resource = new URL(request.url);
+    resource.search = '';
+    if (request.mode !== 'navigate' && !assets.includes(resource.href)) return;
 
     event.respondWith(fetch(request).catch(async () => {
         const cache = await caches.open(cacheName);
-        if (request.mode !== 'navigate') return (await cache.match(request)) || Response.error();
+        if (request.mode !== 'navigate') return (await cache.match(resource.href)) || Response.error();
         if (offlineRoutes.includes(new URL(request.url).pathname)) {
             const page = await cache.match(shell);
             if (page) return page;

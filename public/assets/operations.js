@@ -27,12 +27,13 @@
     }
 
     async function check() {
-        if (inFlight) return;
+        if (inFlight || document.hidden) return;
         inFlight = true;
         try {
             if (!navigator.onLine) return state(false, false, false);
             const options = {headers: {Accept: 'application/json'}, cache: 'no-store', signal: AbortSignal.timeout(7000)};
             const notices = await fetch(bar.dataset.notices, options);
+            if (notices.status === 429) return;
             let info = {};
             if (bar.dataset.status) {
                 try {
@@ -64,6 +65,7 @@
     }
     window.addEventListener('offline', () => state(false, false, false));
     window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
     setInterval(check, 45000);
     check();
 })();
