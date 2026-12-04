@@ -32,6 +32,8 @@ class TicketController
             'location' => 'nullable|string|max:100',
             'important' => 'nullable|boolean',
             'from' => 'nullable|date_format:Y-m-d',
+            'closed_from' => 'nullable|date_format:Y-m-d',
+            'closed_to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('closed_from'), 'after_or_equal:closed_from')],
             'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
         ]);
 
@@ -47,10 +49,19 @@ class TicketController
         if (isset($filters['to'])) {
             $query->whereDate('created_at', '<=', $filters['to']);
         }
+        if (isset($filters['closed_from']) || isset($filters['closed_to'])) {
+            $query->where('status', 'concluida');
+            if (isset($filters['closed_from'])) {
+                $query->where('completed_at', '>=', \Illuminate\Support\Carbon::parse($filters['closed_from'])->startOfDay());
+            }
+            if (isset($filters['closed_to'])) {
+                $query->where('completed_at', '<', \Illuminate\Support\Carbon::parse($filters['closed_to'])->addDay()->startOfDay());
+            }
+        }
         if (!empty($filters['q'])) {
             $term = $filters['q'];
             $query->where(function (Builder $nested) use ($term) {
-                if (preg_match('/^#?([0-9]{1,16})$/', $term, $matches)) {
+                if (preg_match('/^(?:(?:chamado|protocolo)\s+)?#?\s*([0-9]{1,16})$/iu', $term, $matches)) {
                     $nested->where('id', (int) $matches[1]);
                     return;
                 }
@@ -79,16 +90,12 @@ class TicketController
         if ($request->routeIs('tickets.mine') || ($request->routeIs('tickets.index') && $user->role === 'tecnico')) {
             $request->merge(['quick' => $request->input('quick') === 'atrasados' ? 'atrasados' : 'meus']);
         }
-        if ($request->routeIs('tickets.approvals')) {
-            abort_unless($user->allows('tickets.close'), 403);
-            $request->merge(['status' => 'resolvida']);
-        }
         $query = $this->filtered($request);
         $mine = $request->routeIs('tickets.mine') || ($request->routeIs('tickets.index') && $user->role === 'tecnico');
         if ($mine) {
             $query->where('assignee_id', $user->id);
         }
-        if (!$request->filled('status') && !$request->filled('q') && !$request->boolean('all')) {
+        if (!$request->anyFilled(['status', 'q', 'closed_from', 'closed_to']) && !$request->boolean('all')) {
             $query->where('status', '!=', 'concluida');
         }
         $tickets = $query->with(['assignee', 'sector'])
@@ -131,7 +138,10 @@ class TicketController
                 'Content-Disposition' => 'attachment; filename="relatorio-manutencao.pdf"',
             ]);
         }
-        return view('report', compact('counts', 'overdue', 'hours') + $this->filterOptions());
+        $reportTickets = $request->filled('q')
+            ? (clone $query)->orderByDesc('id')->simplePaginate(8, ['id', 'title', 'status'], 'chamados')->withQueryString()
+            : null;
+        return view('report', compact('counts', 'overdue', 'hours', 'reportTickets') + $this->filterOptions());
     }
 
     public function export(Request $request)

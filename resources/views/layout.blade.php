@@ -36,9 +36,6 @@
                     <a class="nav-link" href="{{ route('tickets.index') }}">@include('icon', ['icon' => 'list']) <span>Chamados</span></a>
                 @endif
                 <a class="nav-link" href="{{ route('assistant.index') }}">@include('icon', ['icon' => 'person']) <span>Atendente IA</span></a>
-                @if(auth()->user()->allows('tickets.close'))
-                    <a class="nav-link" href="{{ route('tickets.approvals') }}">@include('icon', ['icon' => 'check']) <span>Aprovações</span></a>
-                @endif
                 @if(auth()->user()->allows('reports.read'))
                     <a class="nav-link" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) <span>Relatório</span></a>
                 @endif
@@ -70,9 +67,14 @@
         </dialog>
         <script defer src="{{ asset('assets/ticket-dialog.js') }}"></script>
         <main class="main-panel">
-            @include('operations-bar')
+            @if(request()->routeIs('admin.dashboard'))
+                @include('operations-bar')
+            @endif
             @include('feedback')
             @include('license-warning')
+            @if(request()->routeIs('tickets.create', 'tickets.intake'))
+                @include('filters', ['quickOnly' => true])
+            @endif
             @yield('content')
         </main>
     @endif

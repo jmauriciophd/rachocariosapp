@@ -12,10 +12,14 @@ window.RanchoOfflineOperations = (() => {
         return node;
     }
 
+    const normalized = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
     function renderTickets() {
-        const term = element('offline-find-ticket').value.trim().toLocaleLowerCase('pt-BR');
-        const items = (localData.tickets || []).filter(ticket =>
-            (ticket.id + ' ' + ticket.title).toLocaleLowerCase('pt-BR').includes(term));
+        const term = normalized(element('offline-find-ticket').value.trim());
+        const protocol = term.match(/^(?:(?:chamado|protocolo)\s+)?#?\s*(\d+)$/);
+        const items = (localData.tickets || []).filter(ticket => protocol
+            ? String(ticket.id) === protocol[1]
+            : normalized(ticket.id + ' ' + ticket.title + ' ' + ticket.status).includes(term));
         tickets.replaceChildren(...items.map(ticket => {
             const details = document.createElement('details');
             details.className = 'border rounded p-2';
@@ -39,9 +43,9 @@ window.RanchoOfflineOperations = (() => {
     }
 
     function renderKnowledge() {
-        const term = element('offline-find-knowledge').value.trim().toLocaleLowerCase('pt-BR');
+        const term = normalized(element('offline-find-knowledge').value.trim());
         const items = (localData.knowledge || []).filter(article =>
-            (article.title + ' ' + article.body).toLocaleLowerCase('pt-BR').includes(term));
+            normalized(article.title + ' ' + article.body).includes(term));
         knowledge.replaceChildren(...items.map(article => {
             const details = document.createElement('details');
             details.className = 'border rounded p-2';

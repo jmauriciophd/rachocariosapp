@@ -5,6 +5,9 @@
     <div><h1 class="h2 mb-1">Atendente IA</h1><p class="mb-0 text-secondary">Abra e consulte chamados, registre andamentos e busque procedimentos.</p></div>
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-primary" href="{{ route('assistant.index') }}">Nova conversa</a>
+        @if(auth()->user()->allows('tickets.create'))
+            <a class="btn btn-primary" href="{{ route('tickets.intake') }}">@include('icon', ['icon' => 'plus']) Abrir manualmente</a>
+        @endif
         <a class="btn btn-outline-primary" href="{{ route('knowledge.index') }}">Procedimentos</a>
         @if(auth()->user()->isAdmin() && auth()->user()->allows('reports.dashboard'))
             <a class="btn btn-outline-primary" href="{{ route('assistant.dashboard') }}">Indicadores e provedores</a>
@@ -80,17 +83,14 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-suggestion="{{ $suggestion }}">{{ $suggestion }}</button>
                 @endforeach
             </div>
-            <div class="row g-2 mb-3">
-                <label class="col-sm-6">Ação
-                    <select class="form-select" name="intent">
-                        @foreach(['auto' => 'Detectar automaticamente', 'open' => 'Abrir chamado', 'lookup' => 'Consultar protocolo', 'mine' => 'Meus chamados', 'note' => 'Registrar andamento', 'close' => 'Encerrar', 'knowledge' => 'Buscar procedimentos'] as $key => $label)
-                            <option value="{{ $key }}" @selected(old('intent') === $key)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label class="col-sm-6">Protocolo, se aplicável<input class="form-control" type="number" name="protocol" min="1" value="{{ old('protocol') }}"></label>
+            <label class="form-label" for="assistant-message">Mensagem</label>
+            <div class="position-relative mb-3">
+                <textarea class="form-control pe-5" name="message" id="assistant-message" maxlength="2000" rows="4" placeholder="Ex.: Como está o chamado 154?" @if(request()->query('foco') === 'mensagem') autofocus @endif required>{{ old('message') }}</textarea>
+                <button class="btn btn-outline-secondary rounded-circle position-absolute bottom-0 end-0 m-1 p-2 lh-1" type="button" data-note-action data-note-submit="Enviar mensagem" aria-label="Ditar relato" hidden>
+                    <span data-note-mic><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8"/></svg></span>
+                    <span data-note-arrow hidden><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5 M5 12l7-7 7 7"/></svg></span>
+                </button>
             </div>
-            <label class="d-block mb-3">Mensagem<textarea class="form-control" name="message" id="assistant-message" maxlength="2000" rows="4" required>{{ old('message') }}</textarea></label>
             <div class="row g-2 mb-3">
                 @if(auth()->user()->role !== 'recepcao')
                     <label class="col-sm-6">Foto do novo chamado<input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
@@ -98,15 +98,13 @@
                 <label class="col-sm-6">Documento para leitura<input class="form-control" type="file" name="document" accept=".pdf,.docx,.xlsx,.txt,.csv"></label>
             </div>
             <div class="d-flex gap-2 flex-wrap">
-                <button class="btn btn-primary">Enviar</button>
-                <button type="button" class="btn btn-outline-primary" id="assistant-record" hidden>Ditado por voz</button>
-                <a class="btn btn-outline-primary" href="{{ route('tickets.intake') }}">Abrir manualmente</a>
+                <button class="btn btn-primary" type="submit" data-note-fallback>Enviar</button>
             </div>
-            <p class="small mt-2 mb-0 text-secondary" id="assistant-voice-status" role="status"></p>
+            <p class="small mt-2 mb-0 text-secondary" id="assistant-voice-status" data-note-status role="status"></p>
         </form>
     </div>
 </div>
 @endsection
 @section('scripts')
-<script defer src="{{ asset('assets/assistant.js') }}"></script>
+<script defer src="{{ asset('assets/ticket-note.js') }}"></script>
 @endsection

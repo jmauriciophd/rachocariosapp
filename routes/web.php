@@ -82,6 +82,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/relatorio/pdf', [TicketController::class, 'report'])->name('tickets.pdf');
 
     Route::get('/painel', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+    Route::get('/painel/pesquisa', \App\Http\Controllers\SystemSearchController::class)->name('admin.search');
     Route::get('/painel/saude', [SystemHealthController::class, 'show'])->middleware('throttle:12,1')->name('admin.health');
     Route::post('/painel/saude/ollama', [SystemHealthController::class, 'test'])->middleware('throttle:2,1')->name('admin.health.test');
     Route::get('/painel/alertas', [AdminDashboardController::class, 'alerts'])->name('admin.alerts');
@@ -95,7 +96,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/cadastros/setores/{sector}/canal', [RegistryController::class, 'topic'])->name('registries.topic');
     Route::post('/cadastros/tipos', [RegistryController::class, 'type'])->name('registries.type');
     Route::get('/cadastros/locais/{location}/qr', [RegistryController::class, 'qr'])->name('registries.qr');
-    Route::get('/aprovacoes', [TicketController::class, 'index'])->name('tickets.approvals');
+    Route::get('/aprovacoes', fn () => redirect()->route('tickets.index', ['status' => 'resolvida']))->name('tickets.approvals');
     Route::get('/chamados/{ticket}/foto', [TicketController::class, 'photo'])->name('tickets.photo');
 
     Route::get('/atendente-ia', [AssistantController::class, 'index'])->name('assistant.index');

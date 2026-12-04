@@ -16,11 +16,13 @@ class AdminDashboardController
         $end = $today->copy()->addDay();
         $pending = Ticket::visibleTo($request->user())->where('status', '!=', 'concluida');
         $opened = Ticket::visibleTo($request->user())->where('created_at', '>=', $start)->where('created_at', '<', $end);
-        $closed = Ticket::visibleTo($request->user())->where('completed_at', '>=', $start)->where('completed_at', '<', $end);
+        $closed = Ticket::visibleTo($request->user())->where('status', 'concluida')->where('completed_at', '>=', $start)->where('completed_at', '<', $end);
+        $periodStart = $start->toDateString();
+        $periodEnd = $today->toDateString();
         $stats = [
             'Pendentes agora' => (clone $pending)->count(),
             'Atrasados agora' => (clone $pending)->where('due_at', '<', now())->count(),
-            'Para aprovação' => (clone $pending)->where('status', 'resolvida')->count(),
+            'Aguardando atendimento' => (clone $pending)->where('status', 'aguardando')->count(),
             'Encerrados no período' => (clone $closed)->count(),
         ];
         $statuses = (clone $pending)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
@@ -49,7 +51,7 @@ class AdminDashboardController
             ];
         }
 
-        return view('admin-dashboard', compact('days', 'stats', 'statuses', 'sectors', 'urgent', 'trend'));
+        return view('admin-dashboard', compact('days', 'stats', 'statuses', 'sectors', 'urgent', 'trend', 'periodStart', 'periodEnd'));
     }
 
     public function alerts(Request $request)

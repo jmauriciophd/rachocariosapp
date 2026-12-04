@@ -9,11 +9,13 @@
 </div>
 <section class="surface p-3 p-md-4 mb-3" id="ai-panel" data-url="{{ route('tickets.ai') }}">
     <label for="ai-input" class="form-label">Relato ou transcrição</label>
-    <textarea class="form-control mb-2" id="ai-input" rows="4" maxlength="2000" placeholder="Descreva o problema e indique o local."></textarea>
-    <div class="d-flex gap-2 flex-wrap">
-        <button type="button" id="record" class="btn btn-outline-dark">@include('icon', ['icon' => 'mic']) Gravar fala</button>
-        <button type="button" id="stop" class="btn btn-outline-dark" disabled>Parar</button>
-        <button type="button" id="generate-ticket" class="btn btn-primary" disabled>Gerar chamado</button>
+    <div class="position-relative">
+        <textarea class="form-control pe-5" id="ai-input" rows="4" maxlength="2000" placeholder="Descreva o problema e indique o local." aria-describedby="ai-status"></textarea>
+        <button type="button" id="generate-ticket" class="btn btn-primary rounded-circle position-absolute bottom-0 end-0 m-1 p-2 lh-1" aria-label="Gravar fala" title="Gravar fala" disabled>
+            <span id="ai-mic-icon"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8"/></svg></span>
+            <span id="ai-stop-icon" hidden><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span>
+            <span id="ai-send-icon" hidden><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5 M5 12l7-7 7 7"/></svg></span>
+        </button>
     </div>
     <p id="ai-status" class="small mt-2 mb-0" role="status">Informe pelo menos 20 caracteres.</p>
 </section>
@@ -83,5 +85,5 @@
 </form>
 @endsection
 @section('scripts')
-<script src="{{ asset('assets/chamado.js') }}" defer></script>
+<script src="{{ asset('assets/chamado.js') }}?v=2" defer></script>
 @endsection

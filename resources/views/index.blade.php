@@ -1,20 +1,23 @@
 @extends('layout')
-@section('title', request()->routeIs('tickets.approvals') ? 'Aprovações' : 'Chamados')
+@section('title', 'Chamados')
 @section('content')
-@php
-    $review = request()->routeIs('tickets.approvals');
-@endphp
-@if(!$review && !$mine && !request()->routeIs('tickets.all'))
+@if(!$mine && !request()->routeIs('tickets.all'))
     @include('mobile-queue')
 @endif
-<header class="{{ $review || $mine || request()->routeIs('tickets.all') ? '' : 'queue-desktop-heading' }} d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+<header class="{{ $mine || request()->routeIs('tickets.all') ? '' : 'queue-desktop-heading' }} d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div>
-        <h1 class="h2 mb-1">{{ $review ? 'Aprovações' : ($mine ? 'Meus chamados' : 'Chamados de atendimento') }}</h1>
-        <p class="text-secondary mb-0">{{ $review ? 'Revise as resoluções encaminhadas pela equipe.' : 'Acompanhe as solicitações do hotel.' }}</p>
+        <h1 class="h2 mb-1">{{ $mine ? 'Meus chamados' : 'Chamados de atendimento' }}</h1>
+        <p class="text-secondary mb-0">Acompanhe as solicitações do hotel.</p>
     </div>
-    @if(!$review && auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico')<a class="btn btn-primary" href="{{ route('tickets.create') }}">@include('icon', ['icon' => 'plus']) Novo chamado</a>@endif
+    @if($mine && auth()->user()->allows('tickets.create'))
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            <a class="btn btn-outline-primary" href="{{ route('tickets.intake') }}">@include('icon', ['icon' => 'plus']) Chamado manual</a>
+            <a class="btn btn-primary" href="{{ route('assistant.index', ['foco' => 'mensagem']) }}#assistant-message">Chamado com IA</a>
+        </div>
+    @elseif(auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico')
+        <a class="btn btn-primary" href="{{ route('tickets.create') }}">@include('icon', ['icon' => 'plus']) Novo chamado</a>
+    @endif
 </header>
-@unless($review)
     <div class="metrics queue-desktop-metrics">
         @foreach(['aguardando' => ['Aguardando','clock'], 'andamento' => ['Em andamento','list'], 'resolvida' => ['Para aprovação','check']] as $status => [$label, $icon])
             <a class="metric surface" href="{{ route($mine ? 'tickets.mine' : (request()->routeIs('tickets.all') ? 'tickets.all' : 'tickets.index'), ['status' => $status]) }}">
@@ -23,7 +26,6 @@
             </a>
         @endforeach
     </div>
-@endunless
 @if($mine)
 <nav aria-label="Filtrar meus chamados" class="d-flex flex-wrap gap-2 mb-3">
     @foreach(['aguardando' => 'Abertos', 'andamento' => 'Em andamento', 'resolvida' => 'Aguardando validação', 'concluida' => 'Concluídos'] as $state => $label)

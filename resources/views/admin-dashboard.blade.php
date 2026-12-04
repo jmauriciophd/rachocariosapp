@@ -5,8 +5,8 @@
     $cards = [
         ['clock', route('tickets.index')],
         ['alert', route('tickets.index', ['quick' => 'atrasados'])],
-        ['check', route('tickets.approvals')],
-        ['bars', route('tickets.report')],
+        ['inbox', route('tickets.index', ['status' => 'aguardando'])],
+        ['bars', route('tickets.index', ['status' => 'concluida', 'closed_from' => $periodStart, 'closed_to' => $periodEnd])],
     ];
     $peak = max(1, collect($trend)->max('opened'), collect($trend)->max('closed'));
     $sectorPeak = max(1, $sectors->max('total'));
@@ -17,16 +17,17 @@
             <h1 class="h2 mb-1">Visão geral</h1>
             <p class="mb-0 text-secondary">Gerencie as demandas do Rancho dos Canários.</p>
         </div>
-        <a class="btn btn-outline-primary" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) Relatório</a>
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            @if(auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico')
+                <a class="btn btn-primary" href="{{ route('tickets.create') }}">@include('icon', ['icon' => 'plus']) Abrir chamado</a>
+            @endif
+            @if(auth()->user()->allows('reports.read'))
+                <a class="btn btn-outline-primary" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) Relatório</a>
+            @endif
+        </div>
     </header>
 
-    <form method="get" action="{{ route('tickets.index') }}" class="surface p-3">
-        <label for="dashboard-search" class="form-label">Pesquisa Rápida de Chamados</label>
-        <div class="d-flex gap-2">
-            <input class="form-control" id="dashboard-search" name="q" type="search" maxlength="100" placeholder="Número, título ou local">
-            <button class="btn btn-primary">Pesquisar</button>
-        </div>
-    </form>
+    @include('system-search-form', ['systemSearchTerm' => ''])
 
     <section class="overview-metrics" aria-label="Indicadores">
         @foreach($stats as $label => $value)
