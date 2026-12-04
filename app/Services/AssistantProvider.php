@@ -48,9 +48,10 @@ final class AssistantProvider
             : 'Responda em português, de forma breve. Use o contexto fornecido quando existir. Indique quando faltar uma fonte. Nunca afirme ter consultado, registrado ou modificado dados do Rancho.';
         $result = null;
         try {
-            $result = Http::connectTimeout(3)->timeout(25)->withoutRedirecting()->acceptJson()
+            $result = Http::connectTimeout(3)->timeout(60)->withoutRedirecting()->acceptJson()
                 ->post('http://127.0.0.1:11434/api/chat', [
-                    'model' => $model, 'stream' => false,
+                    'model' => $model, 'stream' => false, 'think' => false,
+                    'options' => ['num_predict' => 512, 'temperature' => 0],
                     'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $prompt]],
                 ] + ($structured ? ['format' => 'json'] : []))->throw()->json('message.content');
         } catch (\Throwable) {

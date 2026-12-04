@@ -75,6 +75,8 @@ class SystemHealthController
                 'model' => $model,
                 'stream' => false,
                 'format' => 'json',
+                'think' => false,
+                'options' => ['num_predict' => 64, 'temperature' => 0],
                 'messages' => [['role' => 'user', 'content' => 'Retorne apenas um objeto JSON com a chave ok e valor booleano true.']],
             ])->throw();
             $ok = (json_decode($response->json('message.content', ''), true)['ok'] ?? false) === true;
