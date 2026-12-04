@@ -35,7 +35,12 @@
                 @elseif(auth()->user()->role !== 'tecnico')
                     <a class="nav-link" href="{{ route('tickets.index') }}">@include('icon', ['icon' => 'list']) <span>Chamados</span></a>
                 @endif
-                <a class="nav-link" href="{{ route('assistant.index') }}">@include('icon', ['icon' => 'person']) <span>Atendente IA</span></a>
+                @if(app(\App\Services\LocalAiAccess::class)->enabled())
+                    <a class="nav-link" href="{{ route('assistant.index') }}">@include('icon', ['icon' => 'person']) <span>Atendente IA</span></a>
+                @endif
+                @if(app(\App\Services\LocalAiAccess::class)->canManage(auth()->user()))
+                    <a class="nav-link" href="{{ route('master.local-ai') }}">@include('icon', ['icon' => 'settings']) <span>Painel Master</span></a>
+                @endif
                 @if(auth()->user()->allows('reports.read'))
                     <a class="nav-link" href="{{ route('tickets.report') }}">@include('icon', ['icon' => 'bars']) <span>Relatório</span></a>
                 @endif

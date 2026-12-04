@@ -6,7 +6,12 @@
     } elseif ($user->role !== 'tecnico') {
         $items[] = ['tickets.index', 'tickets.index', 'list', 'Chamados'];
     }
-    $items[] = ['assistant.index', 'assistant.*', 'person', 'Atendente IA'];
+    if (app(\App\Services\LocalAiAccess::class)->enabled()) {
+        $items[] = ['assistant.index', 'assistant.*', 'person', 'Atendente IA'];
+    }
+    if (app(\App\Services\LocalAiAccess::class)->canManage($user)) {
+        $items[] = ['master.local-ai', 'master.*', 'settings', 'Master'];
+    }
     if ($user->isAdmin()) {
         $items[] = ['admin.dashboard', 'admin.dashboard', 'dashboard', 'Visão geral'];
         $items[] = ['registries.index', 'registries.*', 'settings', 'Cadastros'];

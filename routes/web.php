@@ -15,6 +15,8 @@ use App\Http\Controllers\AssistantMcpController;
 use App\Http\Controllers\KnowledgeController;
 use Illuminate\Support\Str;
 use App\Http\Middleware\RanchoSecurity;
+use App\Http\Middleware\RequireLocalAi;
+use App\Http\Controllers\MasterLocalAiController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -78,13 +80,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/verificacao', [TwoFactorController::class, 'show'])->name('rancho.2fa');
     Route::post('/verificacao', [TwoFactorController::class, 'verify'])->middleware('throttle:5,15')->name('rancho.2fa.verify');
     Route::get('/sincronizacao', fn (Request $request) => response()->json(['user' => $request->user()->id, 'token' => csrf_token()]))->name('rancho.sync');
-    Route::post('/chamados/ia', TicketAiController::class)->middleware('throttle:8,1')->name('tickets.ai');
+    Route::post('/chamados/ia', TicketAiController::class)->middleware([RequireLocalAi::class, 'throttle:8,1'])->name('tickets.ai');
     Route::get('/relatorio/pdf', [TicketController::class, 'report'])->name('tickets.pdf');
 
     Route::get('/painel', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
     Route::get('/painel/pesquisa', \App\Http\Controllers\SystemSearchController::class)->name('admin.search');
     Route::get('/painel/saude', [SystemHealthController::class, 'show'])->middleware('throttle:12,1')->name('admin.health');
-    Route::post('/painel/saude/ollama', [SystemHealthController::class, 'test'])->middleware('throttle:2,1')->name('admin.health.test');
+    Route::post('/painel/saude/ollama', [SystemHealthController::class, 'test'])->middleware([RequireLocalAi::class, 'throttle:2,1'])->name('admin.health.test');
     Route::get('/painel/alertas', [AdminDashboardController::class, 'alerts'])->name('admin.alerts');
 
     Route::get('/cadastros', [RegistryController::class, 'index'])->name('registries.index');
@@ -99,15 +101,20 @@ Route::middleware('auth')->group(function () {
     Route::get('/aprovacoes', fn () => redirect()->route('tickets.index', ['status' => 'resolvida']))->name('tickets.approvals');
     Route::get('/chamados/{ticket}/foto', [TicketController::class, 'photo'])->name('tickets.photo');
 
-    Route::get('/atendente-ia', [AssistantController::class, 'index'])->name('assistant.index');
-    Route::get('/atendente-ia/status', [AssistantController::class, 'status'])->middleware('throttle:15,1')->name('assistant.status');
-    Route::get('/atendente-ia/indicadores', [AssistantController::class, 'dashboard'])->name('assistant.dashboard');
-    Route::post('/atendente-ia/provedor', [AssistantController::class, 'settings'])->name('assistant.settings');
-    Route::post('/atendente-ia/testar', [AssistantController::class, 'test'])->middleware('throttle:4,1')->name('assistant.test');
-    Route::post('/atendente-ia/mensagem', [AssistantController::class, 'message'])->middleware('throttle:12,1')->name('assistant.message');
-    Route::post('/atendente-ia/{turn}/confirmar', [AssistantController::class, 'confirm'])->name('assistant.confirm');
-    Route::post('/atendente-ia/{turn}/avaliar', [AssistantController::class, 'rate'])->name('assistant.rate');
-    Route::post('/interno/mcp', AssistantMcpController::class)->middleware('throttle:30,1')->name('assistant.mcp');
+    Route::get('/painel-master/ia-local', [MasterLocalAiController::class, 'show'])->name('master.local-ai');
+    Route::post('/painel-master/ia-local', [MasterLocalAiController::class, 'update'])
+        ->middleware('throttle:5,1,master-local-ai')->name('master.local-ai.update');
+
+    Route::middleware(RequireLocalAi::class)->group(function () {
+        Route::get('/atendente-ia', [AssistantController::class, 'index'])->name('assistant.index');
+        Route::get('/atendente-ia/status', [AssistantController::class, 'status'])->middleware('throttle:15,1')->name('assistant.status');
+        Route::get('/atendente-ia/indicadores', [AssistantController::class, 'dashboard'])->name('assistant.dashboard');
+        Route::post('/atendente-ia/testar', [AssistantController::class, 'test'])->middleware('throttle:4,1')->name('assistant.test');
+        Route::post('/atendente-ia/mensagem', [AssistantController::class, 'message'])->middleware('throttle:12,1')->name('assistant.message');
+        Route::post('/atendente-ia/{turn}/confirmar', [AssistantController::class, 'confirm'])->name('assistant.confirm');
+        Route::post('/atendente-ia/{turn}/avaliar', [AssistantController::class, 'rate'])->name('assistant.rate');
+        Route::post('/interno/mcp', AssistantMcpController::class)->middleware('throttle:30,1')->name('assistant.mcp');
+    });
     Route::get('/procedimentos', [KnowledgeController::class, 'index'])->name('knowledge.index');
     Route::post('/procedimentos', [KnowledgeController::class, 'save'])->name('knowledge.save');
     Route::post('/procedimentos/{article}', [KnowledgeController::class, 'save'])->name('knowledge.edit');

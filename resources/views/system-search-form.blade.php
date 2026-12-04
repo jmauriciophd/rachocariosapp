@@ -3,9 +3,11 @@
         $systemChoices = [
             ['Chamados', 'chamados', null],
             ['Procedimentos', 'procedimentos', null],
-            ['Atendente IA', 'atendente ia', null],
             ['Notificações', 'notificações', null],
         ];
+        if (app(\App\Services\LocalAiAccess::class)->enabled()) {
+            $systemChoices[] = ['Atendente IA', 'atendente ia', null];
+        }
         if (auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico') {
             array_unshift($systemChoices, ['Abrir chamado', 'abra um chamado', null]);
         }

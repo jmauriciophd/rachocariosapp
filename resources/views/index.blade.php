@@ -12,7 +12,9 @@
     @if($mine && auth()->user()->allows('tickets.create'))
         <div class="d-flex flex-wrap gap-2 justify-content-end">
             <a class="btn btn-outline-primary" href="{{ route('tickets.intake') }}">@include('icon', ['icon' => 'plus']) Chamado manual</a>
-            <a class="btn btn-primary" href="{{ route('assistant.index', ['foco' => 'mensagem']) }}#assistant-message">Chamado com IA</a>
+            @if(app(\App\Services\LocalAiAccess::class)->enabled())
+                <a class="btn btn-primary" href="{{ route('assistant.index', ['foco' => 'mensagem']) }}#assistant-message">Chamado com IA</a>
+            @endif
         </div>
     @elseif(auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico')
         <a class="btn btn-primary" href="{{ route('tickets.create') }}">@include('icon', ['icon' => 'plus']) Novo chamado</a>

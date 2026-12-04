@@ -14,7 +14,7 @@ class TicketAiController
     {
         abort_unless($request->user()->allows('tickets.create') && $request->user()->role !== 'recepcao', 403);
         $relato = $request->validate(['relato' => 'required|string|min:20|max:2000'])['relato'];
-        $model = config('hotel.ollama_model');
+        $model = app(\App\Services\LocalAiAccess::class)->model();
         abort_unless(is_string($model) && $model !== '', 503, 'Configure o modelo local de IA.');
         $locations = HotelLocation::query()->pluck('name', 'id');
         $types = RequestType::query()->pluck('name', 'id');

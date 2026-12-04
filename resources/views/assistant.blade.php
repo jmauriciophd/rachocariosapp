@@ -77,7 +77,6 @@
         <form method="post" enctype="multipart/form-data" action="{{ route('assistant.message') }}" class="surface p-3" id="assistant-chat">
             @csrf
             <input type="hidden" name="conversation" value="{{ $conversation }}">
-            @if(!in_array($settings->provider, ['manual','ollama']))<p class="small text-secondary">A descrição de uma nova solicitação pode ser enviada ao provedor externo selecionado para gerar o rascunho.</p>@endif
             <div class="d-flex flex-wrap gap-2 mb-3">
                 @foreach(['Abrir um chamado', 'Mostre meus chamados abertos', 'Qual a situação do protocolo ', 'Como solicitar manutenção?'] as $suggestion)
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-suggestion="{{ $suggestion }}">{{ $suggestion }}</button>

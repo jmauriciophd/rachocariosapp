@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AssistantSetting;
 use App\Models\AssistantTurn;
 use App\Services\AssistantProvider;
 use App\Services\AssistantTools;
@@ -14,7 +13,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 final class AssistantController
 {
@@ -42,12 +40,9 @@ final class AssistantController
 
     public function status(AssistantProvider $provider)
     {
-        return response()->json([
-            'available' => $provider->available(),
-            'legacy_available' => $provider->available(new AssistantSetting([
-                'provider' => 'ollama', 'model' => config('hotel.ollama_model') ?? '',
-            ])),
-        ]);
+        $available = $provider->available();
+
+        return response()->json(['available' => $available, 'legacy_available' => $available]);
     }
 
     public function message(Request $request, AssistantTools $tools, AssistantProvider $provider, DocumentText $extractor)
@@ -230,27 +225,6 @@ final class AssistantController
         $popularTitles = \App\Models\KnowledgeArticle::whereIn('id', array_keys($popular))->pluck('title', 'id');
         $counts['Tempo estimado economizado (minutos)'] = $counts['Chamados registrados'] * 3 + $counts['Consultas de chamados'];
         return view('assistant-dashboard', ['settings' => $provider->settings(), 'counts' => $counts, 'lastTest' => session('provider_test'), 'popular' => $popular, 'popularTitles' => $popularTitles]);
-    }
-
-    public function settings(Request $request)
-    {
-        abort_unless($request->user()->isAdmin(), 403);
-        $data = $request->validate([
-            'provider' => ['required', Rule::in(array_keys(AssistantProvider::PROVIDERS))],
-            'model' => 'nullable|required_unless:provider,manual|string|max:100|regex:/\A[a-zA-Z0-9_.:\/-]+\z/',
-            'secret' => 'nullable|string|max:500',
-        ]);
-        $setting = AssistantSetting::find(1);
-        $secret = $data['secret'] ?? ($setting?->provider === $data['provider'] ? $setting->secret : null);
-        if (in_array($data['provider'], ['openai', 'anthropic', 'gemini'], true) && !$secret) {
-            return back()->withErrors(['provider' => 'Informe a chave do provedor selecionado.']);
-        }
-        $setting ??= new AssistantSetting();
-        $setting->id = 1;
-        $setting->fill(['provider' => $data['provider'], 'model' => $data['model'] ?? '',
-            'secret' => in_array($data['provider'], ['openai', 'anthropic', 'gemini'], true) ? $secret : null])->save();
-        Operations::audit($request->user(), 'assistant.settings', 1, ['provider' => $setting->provider, 'model' => $setting->model]);
-        return back()->with('success', 'Provedor atualizado.');
     }
 
     public function test(Request $request, AssistantProvider $provider)

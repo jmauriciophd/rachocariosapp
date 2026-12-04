@@ -165,7 +165,7 @@ class TicketController
     public function create(Request $request)
     {
         abort_unless($request->user()->allows('tickets.create'), 403);
-        if ($request->user()->role === 'recepcao' || $request->routeIs('tickets.intake')) {
+        if ($request->user()->role === 'recepcao' || $request->routeIs('tickets.intake') || !app(\App\Services\LocalAiAccess::class)->enabled()) {
             return view('ticket-intake');
         }
         return view('create', [

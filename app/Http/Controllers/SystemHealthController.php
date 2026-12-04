@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Ticket;
+use App\Services\LocalAiAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -34,24 +35,29 @@ class SystemHealthController
             // Mantenha o painel disponível para diagnosticar falhas de serviço.
         }
 
-        $model = config('hotel.ollama_model');
-        $ollama = ['status' => 'Indisponível', 'model' => $model];
-        try {
-            $start = hrtime(true);
-            $models = $this->ollama()->get('http://127.0.0.1:11434/api/tags')->throw()->json('models');
-            if (is_array($models)) {
-                $ollama['status'] = !$model ? 'Conectado · sem modelo configurado' :
-                    (in_array($model, array_column($models, 'name'), true) ? 'Conectado · modelo disponível' : 'Conectado · modelo não encontrado');
-                $ollama['latency_ms'] = $this->milliseconds($start);
+        $ollama = null;
+        $access = app(LocalAiAccess::class);
+        if ($access->enabled()) {
+            $model = $access->model();
+            $ollama = ['status' => 'Indisponível', 'model' => $model];
+            try {
+                $start = hrtime(true);
+                $models = $this->ollama()->get('http://127.0.0.1:11434/api/tags')->throw()->json('models');
+                if (is_array($models)) {
+                    $ollama['status'] = !$model ? 'Conectado · sem modelo configurado' :
+                        (in_array($model, array_column($models, 'name'), true) ? 'Conectado · modelo disponível' : 'Conectado · modelo não encontrado');
+                    $ollama['latency_ms'] = $this->milliseconds($start);
+                }
+            } catch (Throwable $exception) {
+                // O cliente recebe um estado, sem detalhes internos do servidor.
             }
-        } catch (Throwable $exception) {
-            // O cliente recebe um estado, sem detalhes internos do servidor.
+            $ollama['last_test'] = Cache::get('rancho.health.ollama.'.hash('sha256', $model));
         }
 
         return response()->json([
             'checked_at' => now()->toIso8601String(),
             'database' => $database,
-            'ollama' => $ollama + ['last_test' => $model ? Cache::get('rancho.health.ollama.'.hash('sha256', $model)) : null],
+            'ollama' => $ollama,
             'notifications' => $notifications,
             'sync' => $sync,
         ]);
@@ -60,7 +66,7 @@ class SystemHealthController
     public function test(Request $request)
     {
         abort_unless($request->user()->isAdmin(), 403);
-        $model = config('hotel.ollama_model');
+        $model = app(LocalAiAccess::class)->model();
         abort_unless(is_string($model) && $model !== '', 422, 'Configure o modelo do Ollama.');
         $start = hrtime(true);
         $ok = false;

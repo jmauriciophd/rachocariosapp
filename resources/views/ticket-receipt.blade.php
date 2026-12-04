@@ -5,6 +5,6 @@
 <section class="surface p-3">
     <p class="fw-semibold">{{ $ticket->title }}</p>
     <p>Solicitação registrada em {{ $ticket->created_at->format('d/m/Y H:i') }}.</p>
-    <a class="btn btn-primary" href="{{ route('assistant.index') }}">Voltar ao Atendente IA</a>
+    <a class="btn btn-primary" href="{{ route('tickets.mine') }}">Voltar aos meus chamados</a>
 </section>
 @endsection

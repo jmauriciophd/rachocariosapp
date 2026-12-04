@@ -22,10 +22,12 @@
             const data = await response.json();
             item('summary').textContent = 'Sistema disponível · ' + Math.round(performance.now() - start) + ' ms · ' + date(data.checked_at);
             item('database').textContent = 'Banco: ' + data.database.status + latency(data.database.latency_ms);
-            const test = data.ollama.last_test;
-            item('ollama').textContent = data.ollama.status + latency(data.ollama.latency_ms)
-                + (data.ollama.model ? ' · ' + data.ollama.model : '')
-                + (test ? ' · Último teste: ' + (test.ok ? 'sucesso' : 'falha') + latency(test.latency_ms) + ' · ' + date(test.at) : ' · Sem teste registrado');
+            if (data.ollama && item('ollama')) {
+                const test = data.ollama.last_test;
+                item('ollama').textContent = data.ollama.status + latency(data.ollama.latency_ms)
+                    + (data.ollama.model ? ' · ' + data.ollama.model : '')
+                    + (test ? ' · Último teste: ' + (test.ok ? 'sucesso' : 'falha') + latency(test.latency_ms) + ' · ' + date(test.at) : ' · Sem teste registrado');
+            }
             const ntfy = data.notifications;
             item('notifications').textContent = ntfy.status
                 + (ntfy.pending == null ? '' : ' · Pendentes: ' + ntfy.pending)
@@ -42,7 +44,7 @@
     }
 
     const testButton = item('run-test');
-    testButton.addEventListener('click', async () => {
+    testButton?.addEventListener('click', async () => {
         testButton.disabled = true;
         item('test-result').textContent = 'Testando…';
         try {

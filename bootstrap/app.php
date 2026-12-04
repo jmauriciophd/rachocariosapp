@@ -18,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(["codigo_licenca", "code", "secret"]);
+        $exceptions->dontFlash(["codigo_licenca", "code", "secret", "master_password"]);
         $exceptions->shouldRenderJsonWhen(fn (\Illuminate\Http\Request $request, \Throwable $e) =>
             $request->is('api/*') || $request->expectsJson());
     })

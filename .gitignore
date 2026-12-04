@@ -13,3 +13,5 @@
 !/storage/framework/sessions/.gitkeep
 /storage/framework/views/*
 !/storage/framework/views/.gitkeep
+
+/storage/app/rancho-control/
