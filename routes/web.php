@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\Api\AuthController as DeviceAuthController;
 use App\Http\Controllers\SystemHealthController;
 use App\Http\Controllers\GuestController;
 use App\Http\Controllers\RegistryController;
@@ -71,14 +72,17 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/sair', function (Request $request) {
+        DeviceAuthController::revokeWebToken($request);
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         return redirect()->route('login');
-    })->name('logout');
+    })->block(10, 5)->name('logout');
 
     Route::get('/verificacao', [TwoFactorController::class, 'show'])->name('rancho.2fa');
     Route::post('/verificacao', [TwoFactorController::class, 'verify'])->middleware('throttle:5,15,web-two-factor')->name('rancho.2fa.verify');
+    Route::post('/offline/preparar', [DeviceAuthController::class, 'prepareFromWeb'])
+        ->middleware('throttle:10,1,offline-prepare')->block(10, 5)->name('rancho.offline.prepare');
     Route::get('/sincronizacao', fn (Request $request) => response()->json(['user' => $request->user()->id, 'token' => csrf_token()]))->name('rancho.sync');
     Route::post('/chamados/ia', TicketAiController::class)->middleware([RequireLocalAi::class, 'throttle:8,1,ai-draft'])->name('tickets.ai');
     Route::get('/relatorio/pdf', [TicketController::class, 'report'])->name('tickets.pdf');

@@ -1,12 +1,14 @@
 const scope = self.registration.scope;
 const cachePrefix = 'rancho-offline:' + scope + ':';
-const cacheName = cachePrefix + '7';
+const cacheName = cachePrefix + '8';
 const shell = new URL('offline-app.html', scope).href;
 const requiredAssets = [
     shell,
     ...[
         'assets/rancho-app.js',
         'assets/rancho-offline.js',
+        'assets/rancho-offline-storage.js',
+        'assets/rancho-offline.css',
         'assets/rancho-offline-operations.js',
         'assets/ticket-quick-search.js',
         'assets/rancho-marca-192.png',
@@ -16,6 +18,7 @@ const requiredAssets = [
 ];
 const optionalAssets = [new URL('assets/bootstrap.min.css', scope).href];
 const assets = [...requiredAssets, ...optionalAssets];
+const scopePath = new URL(scope).pathname;
 const offlineRoutes = ['login', 'cadastro', 'offline-app.html'].map(path => new URL(path, scope).pathname);
 
 self.addEventListener('install', event => {
@@ -44,14 +47,15 @@ self.addEventListener('fetch', event => {
         if (request.mode !== 'navigate') return (await cache.match(resource.href)) || Response.error();
         if (offlineRoutes.includes(new URL(request.url).pathname)) {
             const page = await cache.match(shell);
-            if (page) return page;
+            return page || Response.error();
         }
 
-        return new Response(
-            '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Sem conexão</title>' +
-            '<main><h1>Sem conexão</h1><p>Abra o cadastro offline ou reconecte-se à rede.</p>' +
-            '<p><a href="' + new URL('cadastro', scope).href + '">Cadastro offline</a></p></main></html>',
-            {status: 503, headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}}
-        );
+        const path = resource.pathname.slice(scopePath.length).replace(/\/$/, '');
+        if (/^(?:hospede|licenca|api)(?:\/|$)/.test(path)) {
+            return new Response('Esta página precisa de conexão com o Rancho.', {
+                status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'},
+            });
+        }
+        return Response.redirect(new URL('cadastro?sem-rede=1', scope).href, 302);
     }));
 });

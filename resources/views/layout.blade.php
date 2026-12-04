@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#204b42">
     <link rel="manifest" href="{{ asset('rancho.webmanifest') }}?v=marca-completa">
     <link rel="apple-touch-icon" href="{{ asset('assets/rancho-marca-192.png') }}">
-    <script defer src="{{ asset('assets/rancho-app.js') }}?v=2" data-worker="{{ asset('rancho-sw.js') }}"></script>
+    <script defer src="{{ asset('assets/rancho-app.js') }}?v=3" data-worker="{{ asset('rancho-sw.js') }}"></script>
     <link rel="stylesheet" href="{{ asset('assets/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/hotel.css') }}?v={{ filemtime(public_path('assets/hotel.css')) }}">
     <link rel="stylesheet" href="{{ asset('assets/painel-rancho.css') }}?v={{ filemtime(public_path('assets/painel-rancho.css')) }}">
@@ -55,7 +55,7 @@
             <div class="sidebar-account">
                 <span class="account-name">{{ auth()->user()->name }}</span>
                 @if(auth()->user()->isAdmin()) @include('admin-bell') @endif
-                <form method="post" action="{{ route('logout') }}">@csrf
+                <form method="post" action="{{ route('logout') }}" data-rancho-logout>@csrf
                     <button class="btn btn-logout" aria-label="Sair">@include('icon', ['icon' => 'exit']) <span>Sair</span></button>
                 </form>
             </div>
@@ -65,6 +65,10 @@
             <p role="status"></p>
             @if(request()->routeIs('tickets.create'))<button type="button" class="btn btn-outline-primary" data-restore-rejected hidden>Revisar envio pendente</button>@endif
         </div>
+        <script defer src="{{ asset('assets/rancho-offline-storage.js') }}"></script>
+        <script defer src="{{ asset('assets/rancho-offline-prepare.js') }}"
+            data-endpoint="{{ route('rancho.offline.prepare') }}" data-account="{{ auth()->id() }}"
+            data-csrf="{{ csrf_token() }}"></script>
         <script defer src="{{ asset('assets/rancho-queue.js') }}"></script>
         <dialog id="ticket-dialog" class="ticket-dialog" aria-labelledby="ticket-dialog-label">
             <header><strong id="ticket-dialog-label">Detalhes do chamado</strong><form method="dialog"><button class="btn btn-outline-primary" aria-label="Fechar detalhes">Fechar</button></form></header>
@@ -76,6 +80,11 @@
                 @include('operations-bar')
             @endif
             @include('feedback')
+            <p class="small" data-rancho-offline-controls hidden>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-rancho-offline-prepare>Preparar acesso offline</button>
+                <a href="{{ route('mobile.create') }}">Abrir operação offline</a>
+                <span role="status" data-rancho-offline-status></span>
+            </p>
             @include('license-warning')
             @if(request()->routeIs('tickets.create', 'tickets.intake'))
                 @include('filters', ['quickOnly' => true])

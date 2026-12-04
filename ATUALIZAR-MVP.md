@@ -58,6 +58,12 @@ Esta etapa configura o acesso ao controle do complemento de IA. Use uma senha ex
 
 3. Na raiz do Rancho, rode `php artisan config:clear` e recarregue a página. No **Painel Master → Complemento de IA local**, confirme com a senha original, não com o hash. A geração do hash não ativa a IA.
 
+## Testar o aplicativo sem rede
+
+1. No celular, abra o aplicativo instalado pelo endereço HTTPS do Rancho e entre normalmente. Aguarde **Acesso offline preparado neste aparelho**. Se estiver usando o navegador em vez do aplicativo instalado, clique em **Preparar acesso offline** depois do login.
+2. Desligue o Wi-Fi e os dados móveis e reabra o Rancho pelo ícone. Confira **Meus chamados** e teste um andamento ou um novo chamado, conforme as permissões do perfil. O registro fica em **Envios pendentes** até o servidor confirmar.
+3. Religue a rede do Rancho, mantenha o aplicativo aberto e confirme que a pendência foi enviada. O modo offline usa os dados já sincronizados e vale por até 72 horas; não substitui o painel completo, relatórios ou funções administrativas.
+
 ## Avisos nos celulares
 
 1. Disponibilize um servidor **ntfy** na rede interna (na mesma máquina ou em outro computador da rede). Restrinja o acesso aos canais, com uma credencial de publicação para o Laravel e acesso de leitura para os funcionários dos respectivos setores.

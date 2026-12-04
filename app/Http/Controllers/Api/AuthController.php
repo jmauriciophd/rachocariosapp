@@ -12,6 +12,8 @@ use App\Services\RanchoLicense;
 use App\Services\RanchoTotp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -57,6 +59,49 @@ final class AuthController
         Log::channel('rancho_audit')->info('device_login_ok', ['user' => $user->id, 'token_id' => $token->accessToken->id]);
 
         return response()->json($this->sessionData($user, $token->accessToken, $license) + ['token' => $token->plainTextToken]);
+    }
+
+    public function prepareFromWeb(Request $request, RanchoLicense $license): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->active, 403);
+        abort_unless(!$user->isAdmin() || RanchoSecurity::isLocalDevelopment($request)
+            || $request->session()->get('rancho.verified'), 403);
+
+        $plainText = self::webToken($request);
+        $token = is_string($plainText) ? PersonalAccessToken::findToken($plainText) : null;
+        if (!$token || $token->tokenable_type !== $user->getMorphClass()
+            || (int) $token->tokenable_id !== (int) $user->id
+            || !$token->can('offline:chamados') || !$token->expires_at?->isFuture()) {
+            $issued = $user->createToken('Rancho app (sessão web)', ['offline:chamados'], now()->addDays(7));
+            $token = $issued->accessToken;
+            $plainText = $issued->plainTextToken;
+            $request->session()->put('rancho.offline_token', Crypt::encryptString($plainText));
+            Log::channel('rancho_audit')->info('device_login_ok', ['user' => $user->id, 'token_id' => $token->id]);
+        }
+
+        return response()->json($this->sessionData($user, $token, $license) + ['token' => $plainText]);
+    }
+
+    public static function revokeWebToken(Request $request): void
+    {
+        $plainText = self::webToken($request);
+        $request->session()->forget('rancho.offline_token');
+        $token = is_string($plainText) ? PersonalAccessToken::findToken($plainText) : null;
+        if ($token && $token->tokenable_type === $request->user()->getMorphClass()
+            && (int) $token->tokenable_id === (int) $request->user()->id) {
+            $token->delete();
+        }
+    }
+
+    private static function webToken(Request $request): ?string
+    {
+        $encrypted = $request->session()->get('rancho.offline_token');
+        try {
+            return is_string($encrypted) ? Crypt::decryptString($encrypted) : null;
+        } catch (DecryptException) {
+            return null;
+        }
     }
 
     public function session(Request $request, RanchoLicense $license): JsonResponse

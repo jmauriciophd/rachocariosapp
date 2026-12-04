@@ -5,20 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#204b42">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-    <title>Cadastro offline · Rancho dos Canários</title>
+    <title>Rancho offline · Rancho dos Canários</title>
     <link rel="stylesheet" href="assets/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/rancho-offline.css">
     <link rel="manifest" href="rancho.webmanifest">
     <link rel="apple-touch-icon" href="assets/rancho-marca-192.png">
     <script defer src="assets/rancho-app.js?v=2" data-worker="rancho-sw.js"></script>
     <script defer src="assets/rancho-offline-operations.js"></script>
     <script defer src="assets/ticket-quick-search.js"></script>
+    <script defer src="assets/rancho-offline-storage.js"></script>
     <script defer src="assets/rancho-offline.js"></script>
 </head>
 <body>
 <main class="container py-4">
     <header class="d-flex align-items-center gap-3 mb-4">
         <img src="assets/rancho-marca-192.png" alt="" width="48" height="48">
-        <h1 class="h3 mb-0">Operação offline</h1>
+        <h1 class="h3 mb-0">Rancho offline</h1>
     </header>
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
         <span id="offline-connectivity" class="badge text-bg-secondary">Verificando conexão</span>
@@ -40,14 +42,18 @@
             </label>
             <button class="btn btn-primary" type="submit">Entrar neste aparelho</button>
         </form>
-        <a class="d-inline-block mt-3" href="entrar">Acesso da equipe</a>
+        <a id="offline-online-login" class="mt-3" href="entrar">Entrar no Rancho</a>
     </section>
     <section id="cadastro" hidden>
         <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
             <span id="usuario"></span>
             <button class="btn btn-outline-secondary" type="button" id="sair">Sair</button>
         </div>
-        <h2 class="h5">Meus chamados sincronizados</h2>
+        <nav class="rancho-offline-actions" aria-label="Operação offline">
+            <a class="btn btn-outline-primary" href="#offline-chamados">Meus chamados</a>
+            <a class="btn btn-outline-primary" href="#offline-pendencias">Envios pendentes</a>
+        </nav>
+        <h2 id="offline-chamados" class="h5">Meus chamados sincronizados</h2>
         <div data-quick-search class="my-2">
             <label class="form-label" for="offline-find-ticket">Pesquisar chamados sincronizados</label>
             <div class="d-flex gap-2 mb-2">
@@ -86,7 +92,7 @@
         </div>
             <div id="offline-knowledge" class="vstack gap-2"></div>
         </details>
-        <form id="novo-chamado" class="d-grid gap-3">
+        <form id="novo-chamado" class="gap-3" hidden>
             <h2 class="h5 mb-0">Abrir chamado</h2>
             <fieldset class="d-grid gap-3" id="offline-advanced">
             <label>Local cadastrado
@@ -124,7 +130,7 @@
             <label id="offline-photo">Foto opcional<input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
             <button class="btn btn-primary" type="submit">Registrar chamado</button>
         </form>
-        <h2 class="h5 mt-4">Envios pendentes</h2>
+        <h2 id="offline-pendencias" class="h5 mt-4">Envios pendentes</h2>
         <ul id="pendentes" class="list-group mb-4"></ul>
         <a href="./">Abrir painel da equipe</a>
     </section>

@@ -1,30 +1,21 @@
 (() => {
-    const base = new URL('../', document.currentScript.src);
-    const storageKey = 'rancho-offline:' + base.pathname;
+    const {base, storageKey, readSession, access, encrypt, decrypt, prepareSession} = window.RanchoOfflineStorage;
     const app = id => document.getElementById(id);
     const message = app('mensagem');
     const login = app('form-login');
     const form = app('novo-chamado');
     const licenseBanner = app('aviso-licenca');
     const operational = window.RanchoOfflineOperations;
-    const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     const formatter = new Intl.DateTimeFormat('sv-SE', {
         timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
     });
     let session = readSession();
+    let offlineFallback = new URL(location.href).searchParams.has('sem-rede');
     let onlineOperation = false;
     let signingOut = false;
     let screenVersion = 0;
     let editing = null;
-
-    function readSession() {
-        try {
-            return JSON.parse(localStorage.getItem(storageKey)) || null;
-        } catch {
-            return null;
-        }
-    }
 
     function saveSession(next) {
         localStorage.setItem(storageKey, JSON.stringify(next));
@@ -40,7 +31,7 @@
 
     function navigate(path) {
         const url = new URL(path, base);
-        if (location.pathname !== url.pathname) history.replaceState(null, '', url);
+        if (location.pathname !== url.pathname || offlineFallback && location.search) history.replaceState(null, '', url);
     }
 
     function block(text) {
@@ -127,73 +118,12 @@
     }
 
     async function applySession(data, token) {
-        if (!token || !Number.isSafeInteger(data.user?.id) || !data.catalogs || !data.licenca?.code) {
-            throw Error('O servidor enviou uma sessão incompleta.');
-        }
-        const {operations, ...metadata} = data;
-        if (operations) {
-            const account = data.user.id;
-            const encrypted = await encrypt(account, operations);
-            await access('snapshots', 'readwrite', store => store.put({account, ...encrypted}, account));
-        }
-        if (signingOut) return;
-        const wall = Date.now();
-        saveSession({...metadata, token, syncedWall: wall, lastWall: wall});
-    }
-
-    const db = new Promise((resolve, reject) => {
-        const request = indexedDB.open(storageKey, 2);
-        request.onupgradeneeded = event => {
-            if (event.oldVersion < 1) {
-                request.result.createObjectStore('drafts', {keyPath: 'id'});
-                request.result.createObjectStore('keys');
-            }
-            if (event.oldVersion < 2) request.result.createObjectStore('snapshots');
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-    });
-    db.catch(() => {});
-
-    async function access(store, mode, action) {
-        const database = await db;
-        return new Promise((resolve, reject) => {
-            const transaction = database.transaction(store, mode);
-            const result = action(transaction.objectStore(store));
-            transaction.oncomplete = () => resolve(result.result);
-            transaction.onabort = () => reject(transaction.error);
-        });
-    }
-
-    async function accountKey(account) {
-        const existing = await access('keys', 'readonly', store => store.get(account));
-        if (existing) return existing;
-        const candidate = await crypto.subtle.generateKey({name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
-        try {
-            await access('keys', 'readwrite', store => store.add(candidate, account));
-            return candidate;
-        } catch (error) {
-            const winner = await access('keys', 'readonly', store => store.get(account));
-            if (winner) return winner;
-            throw error;
-        }
+        const next = await prepareSession(data, token);
+        if (!signingOut && readSession()?.token === session?.token) saveSession(next);
     }
 
     async function entries(account) {
         return (await access('drafts', 'readonly', store => store.getAll())).filter(draft => draft.account === account);
-    }
-
-    async function decrypt(draft) {
-        return JSON.parse(decoder.decode(await crypto.subtle.decrypt(
-            {name: 'AES-GCM', iv: draft.iv}, await accountKey(draft.account), draft.encrypted
-        )));
-    }
-
-    async function encrypt(account, value) {
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const encrypted = await crypto.subtle.encrypt({name: 'AES-GCM', iv},
-            await accountKey(account), encoder.encode(JSON.stringify(value)));
-        return {iv, encrypted};
     }
 
     async function fileRecord(file) {
@@ -321,6 +251,8 @@
         const cached = await access('snapshots', 'readonly', store => store.get(snapshot.user.id));
         const localData = cached ? await decrypt(cached) : {};
         if (session === snapshot && !signingOut) operational.render(localData);
+        app('novo-chamado').hidden = !snapshot.access?.create;
+        app('novo-chamado').classList.toggle('d-grid', Boolean(snapshot.access?.create));
         await list(snapshot);
         return true;
     }
@@ -361,6 +293,7 @@
                 operational.sync('Envio pendente', 'warning');
                 return;
             }
+            offlineFallback = false;
             operational.connectivity(true);
             await applySession(data, token);
             const snapshot = session;
@@ -450,7 +383,7 @@
         event.preventDefault();
         const button = event.submitter;
         const snapshot = session;
-        if (!snapshot || signingOut || button.disabled) return;
+        if (!snapshot?.access?.create || signingOut || button.disabled) return;
         button.disabled = true;
         try {
             if (!await check(snapshot)) return;
@@ -526,8 +459,26 @@
 
     app('sair').addEventListener('click', logout);
     app('sair-bloqueio').addEventListener('click', logout);
-    window.addEventListener('online', () => { operational.connectivity(true); synchronize(); });
-    window.addEventListener('offline', () => operational.connectivity(false));
+    function showFirstAccess() {
+        const online = navigator.onLine && !offlineFallback;
+        login.toggleAttribute('hidden', !online);
+        login.classList.toggle('d-grid', online);
+        app('offline-online-login').hidden = !online;
+        show('acesso', online ? '' : 'Este aparelho ainda não está pronto para uso offline. Conecte-se ao Rancho e entre pelo app uma vez.');
+    }
+    app('offline-online-login').addEventListener('click', event => {
+        if (!navigator.onLine || offlineFallback) event.preventDefault();
+    });
+    window.addEventListener('online', () => {
+        offlineFallback = false;
+        operational.connectivity(true);
+        if (!session) showFirstAccess();
+        synchronize();
+    });
+    window.addEventListener('offline', () => {
+        operational.connectivity(false);
+        if (!session) showFirstAccess();
+    });
     window.addEventListener('storage', event => {
         if (event.key !== storageKey) return;
         const latest = readSession();
@@ -535,17 +486,17 @@
     });
 
     async function start() {
-        operational.connectivity(navigator.onLine);
+        operational.connectivity(navigator.onLine && !offlineFallback);
         if (!isSecureContext || !crypto.subtle) {
             show('bloqueio', 'Abra o endereço HTTPS do Rancho para habilitar o cadastro offline.');
             return;
         }
         if (session?.token) {
-            if (navigator.onLine) await synchronize();
-            if (session?.token && app('cadastro').hidden && app('bloqueio').hidden) await openCadastro(session);
+            await openCadastro(session);
+            synchronize();
         } else {
             navigate('login');
-            show('acesso', navigator.onLine ? '' : 'Conecte-se ao Rancho para entrar neste aparelho pela primeira vez.');
+            showFirstAccess();
         }
         setInterval(() => { if (session && !app('cadastro').hidden) check(session); }, 15000);
         setInterval(synchronize, 60000);
