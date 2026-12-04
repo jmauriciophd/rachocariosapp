@@ -4,6 +4,7 @@
     @case('list')<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8m-8 6h8"/>@break
     @case('check')<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>@break
     @case('bars')<path d="M4 20h16M7 16V9m5 7V4m5 12v-5"/>@break
+    @case('permissions')<path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10z"/><path d="m9 12 2 2 4-4"/>@break
     @case('rules')<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2m6 2V2M9 9h6m-6 4h6m-6 4h4"/>@break
     @case('settings')<path d="M5 6h14M5 12h14M5 18h14"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="9" cy="18" r="2" fill="currentColor"/>@break
     @case('plus')<path d="M12 5v14M5 12h14"/>@break
