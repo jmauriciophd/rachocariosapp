@@ -29,6 +29,10 @@
 
     @include('system-search-form', ['systemSearchTerm' => ''])
 
+    @if(auth()->user()->isAdmin())
+        @include('ai-license-summary')
+    @endif
+
     <section class="overview-metrics" aria-label="Indicadores">
         @foreach($stats as $label => $value)
             @php

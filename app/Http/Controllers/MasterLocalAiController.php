@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\LocalAiAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 
 final class MasterLocalAiController
@@ -13,35 +14,30 @@ final class MasterLocalAiController
     {
         abort_unless($access->canManage($request->user()), 403);
 
-        return view('master-local-ai', ['enabled' => $access->enabled(), 'model' => $access->model()]);
+        return view('master-local-ai', ['aiLicense' => $access->status(), 'model' => $access->model()]);
     }
 
     public function update(Request $request, LocalAiAccess $access)
     {
         abort_unless($access->canManage($request->user()), 403);
         $data = $request->validate([
-            'enabled' => 'required|boolean',
+            'mode' => ['required', 'string', Rule::in(array_keys(LocalAiAccess::MODES))],
             'master_password' => 'required|string|max:200',
         ]);
         if (!$access->verifyMasterPassword($data['master_password'])) {
             return redirect()->route('master.local-ai')->withErrors(['master_password' => 'Senha de confirmação Master inválida.']);
         }
 
-        $enabled = (bool) $data['enabled'];
-        if ($enabled && $access->model() === '') {
-            return redirect()->route('master.local-ai')->withErrors(['enabled' => 'Configure um modelo local do Ollama no servidor antes de ativar.']);
-        }
-
         try {
-            $access->setEnabled($enabled);
+            $access->setMode($data['mode']);
         } catch (RuntimeException $exception) {
-            return redirect()->route('master.local-ai')->withErrors(['enabled' => $exception->getMessage()]);
+            return redirect()->route('master.local-ai')->withErrors(['mode' => $exception->getMessage()]);
         }
 
         Log::channel('rancho_audit')->info('master_local_ai_changed', [
-            'user' => $request->user()->id, 'enabled' => $enabled,
+            'user' => $request->user()->id, 'mode' => $data['mode'],
         ]);
 
-        return redirect()->route('master.local-ai')->with('success', $enabled ? 'Complemento de IA local ativado.' : 'Complemento de IA local desativado.');
+        return redirect()->route('master.local-ai')->with('success', 'Licença da IA atualizada: '.LocalAiAccess::MODES[$data['mode']].'.');
     }
 }

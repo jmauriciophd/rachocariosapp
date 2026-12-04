@@ -62,12 +62,18 @@ Para habilitar o complemento por instalação, após aprovação do cliente:
    ou instalar o Ollama no ambiente do PHP.
 3. Atualize o cache de configuração do Laravel (`php artisan config:clear`, seguido de
    `php artisan config:cache` se adotado na instalação). Como Master, abra **Painel
-   Master → Complemento de IA local** e confirme a ativação com a senha exclusiva.
-   Valide o Atendente IA e o cadastro manual. A ativação habilita o recurso, mas não
-   garante que o serviço Ollama esteja disponível.
-4. O painel grava apenas um marcador privado em `storage/app/rancho-control/`. Preserve
-   essa pasta na implantação e restrinja suas permissões à aplicação e à operação
-   autorizada. A ausência do marcador mantém o recurso desligado. Alterações no banco,
+   Master → Complemento de IA local**, selecione a modalidade e confirme com a senha
+   exclusiva. **Avaliação de 30 dias** começa na primeira ativação e não reinicia ao
+   desativar ou alternar a modalidade. No fim, o sistema bloqueia somente a IA. Use
+   **Contratada** após aprovação comercial, ou **Desativada** se o cliente não quiser.
+   O modo contratado não tem prazo de avaliação, mas exige licença ativa do Rancho.
+   A Visão geral do administrador mostra a validade do sistema separada do status
+   e das datas da avaliação de IA. Valide o Ollama em homologação.
+4. O painel grava a modalidade e o início da avaliação em
+   `storage/app/rancho-control/local-ai.enabled`, fora do banco. Preserve essa pasta
+   em atualizações e backups. Restrinja a escrita à aplicação e à operação autorizada.
+   Sem o arquivo, a IA fica desligada. Uma ativação antiga exige que o Master escolha
+   a modalidade novamente antes de usar a IA. Alterações no banco,
    incluindo perfis e provedores antigos, não ligam o complemento. Acesso a arquivos
    do servidor é uma permissão de infraestrutura distinta. Em ambiente com vários
    servidores PHP, use armazenamento privado compartilhado ou um único nó.
