@@ -13,11 +13,11 @@ use Throwable;
 
 class TicketOpening
 {
-    public function create(Ticket $ticket, ?RequestType $type, ?UploadedFile $photo): Ticket
+    public function create(Ticket $ticket, ?RequestType $type, ?UploadedFile $photo, ?string $offlineDevice = null): Ticket
     {
         $path = null;
         try {
-            return DB::transaction(function () use ($ticket, $type, $photo, &$path) {
+            return DB::transaction(function () use ($ticket, $type, $photo, $offlineDevice, &$path) {
                 if ($type) {
                     $ticket->sector_id = $type->sector_id;
                     $ticket->request_type_id = $type->id;
@@ -34,7 +34,9 @@ class TicketOpening
                 if ($ticket->triage_required) {
                     Operations::notifyTriage($ticket);
                 }
-                $ticket->events()->create(['user_id' => $ticket->user_id, 'action' => 'Chamado aberto']);
+                $event = $ticket->events()->make(['user_id' => $ticket->user_id, 'action' => 'Chamado aberto']);
+                $event->offline_device = $offlineDevice;
+                $event->save();
 
                 return $ticket;
             });

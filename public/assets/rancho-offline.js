@@ -1,5 +1,5 @@
 (() => {
-    const {base, storageKey, readSession, access, encrypt, decrypt, prepareSession} = window.RanchoOfflineStorage;
+    const {base, storageKey, readSession, access, encrypt, decrypt, prepareSession, deviceReference} = window.RanchoOfflineStorage;
     const app = id => document.getElementById(id);
     const message = app('mensagem');
     const login = app('form-login');
@@ -327,11 +327,14 @@
             }
             if (session === snapshot && !signingOut) {
                 if (protocol) {
-                    show('cadastro', 'Dados sincronizados com sucesso. Protocolo #' + protocol + '.');
+                    const resultMessage = (await entries(snapshot.user.id)).length
+                        ? 'Parte dos dados foi enviada. Confira os envios pendentes.'
+                        : 'Dados sincronizados com o servidor.';
+                    show('cadastro', resultMessage);
                     const refreshed = await api('offline/session', {}, token);
                     if (refreshed.response.ok && session === snapshot && !signingOut) {
                         await applySession(refreshed.data, token);
-                        await openCadastro(session, 'Dados sincronizados com sucesso. Protocolo #' + protocol + '.');
+                        await openCadastro(session, resultMessage);
                     }
                 }
                 await list(session);
@@ -355,7 +358,8 @@
         button.disabled = true;
         try {
             const body = Object.fromEntries(new FormData(login));
-            body.device_name = (navigator.userAgent || 'Navegador').slice(0, 255);
+            body.device_name = 'Aplicativo Rancho';
+            body.device_reference = deviceReference();
             const {response, data} = await api('login-token', {
                 method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
             }, null);
@@ -429,7 +433,6 @@
         signingOut = true;
         screenVersion++;
         const token = session?.token;
-        const account = session?.user.id;
         let revoked = !token;
         session = null;
         localStorage.removeItem(storageKey);
@@ -441,7 +444,6 @@
         editing = null;
         navigate('login');
         show('acesso', 'Acesso removido deste aparelho.');
-        if (account) await access('snapshots', 'readwrite', store => store.delete(account)).catch(() => {});
         try {
             if (token && navigator.onLine) {
                 const result = await api('logout-token', {

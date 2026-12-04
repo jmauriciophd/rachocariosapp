@@ -8,6 +8,7 @@ use App\Models\KnowledgeArticle;
 use App\Models\RequestType;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\OfflineDevice;
 use App\Services\RanchoLicense;
 use App\Services\RanchoTotp;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +28,7 @@ final class AuthController
             'email' => 'required|email|max:190',
             'password' => 'required|string|max:255',
             'device_name' => 'required|string|max:255',
+            'device_reference' => ['nullable', 'regex:/\A[A-F0-9]{8}\z/'],
             'code' => 'nullable|digits:6',
         ]);
         $email = mb_strtolower($data['email']);
@@ -55,7 +57,7 @@ final class AuthController
         }
 
         RateLimiter::clear($key);
-        $token = $user->createToken($data['device_name'], ['offline:chamados'], now()->addDays(7));
+        $token = $user->createToken(OfflineDevice::name($request, $data['device_reference'] ?? null), ['offline:chamados'], now()->addDays(7));
         Log::channel('rancho_audit')->info('device_login_ok', ['user' => $user->id, 'token_id' => $token->accessToken->id]);
 
         return response()->json($this->sessionData($user, $token->accessToken, $license) + ['token' => $token->plainTextToken]);
@@ -68,16 +70,19 @@ final class AuthController
         abort_unless(!$user->isAdmin() || RanchoSecurity::isLocalDevelopment($request)
             || $request->session()->get('rancho.verified'), 403);
 
+        $reference = $request->validate(['device_reference' => ['nullable', 'regex:/\A[A-F0-9]{8}\z/']])['device_reference'] ?? null;
         $plainText = self::webToken($request);
         $token = is_string($plainText) ? PersonalAccessToken::findToken($plainText) : null;
         if (!$token || $token->tokenable_type !== $user->getMorphClass()
             || (int) $token->tokenable_id !== (int) $user->id
             || !$token->can('offline:chamados') || !$token->expires_at?->isFuture()) {
-            $issued = $user->createToken('Rancho app (sessão web)', ['offline:chamados'], now()->addDays(7));
+            $issued = $user->createToken(OfflineDevice::name($request, $reference), ['offline:chamados'], now()->addDays(7));
             $token = $issued->accessToken;
             $plainText = $issued->plainTextToken;
             $request->session()->put('rancho.offline_token', Crypt::encryptString($plainText));
             Log::channel('rancho_audit')->info('device_login_ok', ['user' => $user->id, 'token_id' => $token->id]);
+        } elseif ($reference && !str_ends_with($token->name, ' · '.$reference)) {
+            $token->forceFill(['name' => OfflineDevice::name($request, $reference)])->save();
         }
 
         return response()->json($this->sessionData($user, $token, $license) + ['token' => $plainText]);

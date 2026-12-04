@@ -8,6 +8,7 @@ use App\Models\RequestType;
 use App\Models\Sector;
 use App\Models\User;
 use App\Services\TicketOpening;
+use App\Services\OfflineDevice;
 use App\Services\Operations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -209,7 +210,7 @@ class TicketController
             $ticket->sector_id = $user->sector_id ?? Sector::query()->orderBy('id')->value('id');
             $ticket->triage_required = true;
             $ticket->submission_key = $data['submission_key'] ?? null;
-            return $this->created($request, $opening->create($ticket, null, $user->role === 'recepcao' ? null : ($reviewedPhoto ?? $request->file('photo'))));
+            return $this->created($request, $opening->create($ticket, null, $user->role === 'recepcao' ? null : ($reviewedPhoto ?? $request->file('photo')), OfflineDevice::fromSync($request)));
         }
 
         $locationId = $request->validate([
@@ -242,7 +243,7 @@ class TicketController
         $ticket->user_id = $request->user()->id;
         $ticket->submission_key = $request->input('submission_key');
         $type = RequestType::query()->findOrFail($data['request_type_id']);
-        $ticket = $opening->create($ticket, $type, $request->file('photo'));
+        $ticket = $opening->create($ticket, $type, $request->file('photo'), OfflineDevice::fromSync($request));
 
         return $this->created($request, $ticket);
     }
@@ -488,6 +489,7 @@ class TicketController
                 ]);
                 $event->submission_key = $data['submission_key'] ?? null;
                 $event->attachment_path = $attachmentPath;
+                $event->offline_device = OfflineDevice::fromSync($request);
                 $event->save();
                 $changed = $current->getChanges();
                 $fields = array_intersect_key($before, $changed);

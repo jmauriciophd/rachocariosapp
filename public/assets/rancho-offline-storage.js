@@ -12,6 +12,16 @@ window.RanchoOfflineStorage = (() => {
         }
     }
 
+    function deviceReference() {
+        const key = storageKey + ':device';
+        const stored = localStorage.getItem(key);
+        if (/^[A-F0-9]{8}$/.test(stored ?? '')) return stored;
+        const code = Array.from(crypto.getRandomValues(new Uint8Array(4)),
+            value => value.toString(16).padStart(2, '0')).join('').toUpperCase();
+        localStorage.setItem(key, code);
+        return code;
+    }
+
     const db = new Promise((resolve, reject) => {
         const request = indexedDB.open(storageKey, 2);
         request.onupgradeneeded = event => {
@@ -77,5 +87,5 @@ window.RanchoOfflineStorage = (() => {
         return {...metadata, token, syncedWall: wall, lastWall: wall};
     }
 
-    return {base, storageKey, readSession, access, encrypt, decrypt, prepareSession};
+    return {base, storageKey, readSession, access, encrypt, decrypt, prepareSession, deviceReference};
 })();

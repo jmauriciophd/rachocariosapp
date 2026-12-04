@@ -1,5 +1,5 @@
 (() => {
-    const {base, storageKey, readSession, access, prepareSession} = window.RanchoOfflineStorage;
+    const {base, storageKey, readSession, prepareSession, deviceReference} = window.RanchoOfflineStorage;
     if (!window.isSecureContext || !window.crypto?.subtle || !window.indexedDB) return;
     const settings = document.currentScript.dataset;
     const account = Number(settings.account);
@@ -36,7 +36,8 @@
         try {
             const response = await fetch(settings.endpoint, {
                 method: 'POST', credentials: 'same-origin', cache: 'no-store',
-                headers: {'Accept': 'application/json', 'X-CSRF-TOKEN': settings.csrf},
+                headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': settings.csrf},
+                body: JSON.stringify({device_reference: deviceReference()}),
                 signal: AbortSignal.timeout(8000),
             });
             if (!response.ok) {
@@ -67,7 +68,6 @@
             const current = readSession();
             if (current?.user?.id !== account) return;
             localStorage.removeItem(storageKey);
-            access('snapshots', 'readwrite', store => store.delete(account)).catch(() => {});
         });
     }
     button.addEventListener('click', () => prepare(true));

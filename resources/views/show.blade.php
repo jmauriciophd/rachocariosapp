@@ -175,6 +175,9 @@
             <li class="list-group-item px-0">
                 <strong>{{ $event->action }}</strong>
                 <div class="text-secondary small">{{ $event->author?->name ?? $ticket->guest_name ?? 'Sistema' }} · {{ $event->created_at->format('d/m/Y H:i') }}</div>
+                @if($event->offline_device)
+                    <div class="text-secondary small">Sincronizado pelo modo offline · {{ $event->offline_device }}</div>
+                @endif
                 @if($event->note)<div class="notes">{{ $event->note }}</div>@endif
                 @if($event->attachment_path)<a href="{{ route('tickets.attachment', [$ticket, $event->id]) }}">Baixar anexo</a>@endif
                 @if($event->minutes)<div>{{ $event->minutes }} min registrados</div>@endif
