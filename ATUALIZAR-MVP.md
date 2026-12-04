@@ -28,8 +28,68 @@ Este pacote complementa o projeto Laravel já instalado. Inclui os arquivos alte
 - Em **Cadastros**, registre as suítes, piscinas e demais locais com a identificação usada no hotel. Abra **Ver QR code** em cada suíte e use a impressão do navegador para gerar as placas. Áreas comuns são selecionadas no chamado interno.
 - Cadastre administradores e funcionários e atribua cada operacional a um setor. A migração associa os técnicos existentes a Manutenção. As contas antigas de recepção continuam operacionais e o administrador pode definir o setor na tela de cadastros.
 - O sistema cria os setores **Manutenção** e **Governança** e os tipos iniciais de solicitação. O administrador pode criar outros tipos e decidir quais aparecem para hóspedes.
-- Use HTTPS confiável nos celulares para login da equipe e uso do microfone. O modo opcional de IA continua com envio manual do texto ou áudio e retorno em JSON. O cadastro manual funciona independentemente.
+- Use HTTPS confiável nos celulares para login da equipe e uso do microfone. O cadastro manual funciona sem o complemento de IA local. Para configurar o controle do complemento, veja a seção do Painel Master abaixo.
 - Faça cópias periódicas do banco MySQL e de `storage/app`, que também contém as fotos dos chamados. Guarde a chave `APP_KEY` com a configuração da instalação.
+
+## Gerar o hash da senha do Painel Master
+
+Esta etapa configura o acesso ao controle do complemento de IA. Use uma senha exclusiva do Master, diferente da senha de login e sem reutilizar o hash do banco.
+
+1. No PowerShell, execute o bloco abaixo. Digite uma senha de 16 a 72 caracteres ASCII. A senha não aparece enquanto você digita, e o comando imprime apenas o hash.
+
+   ```powershell
+   $senha = Read-Host 'Nova senha Master' -AsSecureString
+   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($senha)
+   try {
+       [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) | php -r 'echo password_hash(rtrim(stream_get_contents(STDIN), chr(13).chr(10)), PASSWORD_DEFAULT), PHP_EOL;'
+   } finally {
+       [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+   }
+   ```
+
+   Se `php` não estiver no PATH, substitua `| php -r` por `| & 'C:\xampp\php\php.exe' -r` no XAMPP ou pelo caminho do `php.exe` da sua instalação do WampServer.
+
+2. No `.env`, configure o e-mail da conta administrativa Master e cole o hash inteiro, incluindo o `# Hotel Fazenda | Atualizar o MVP
+
+Este pacote complementa o projeto Laravel já instalado. Inclui os arquivos alterados e as migrações de cadastros e do fluxo de chamados. O Laravel executa apenas as migrações pendentes.
+
+## WampServer
+
+1. Faça backup do banco MySQL, do arquivo `.env` e de `storage/app` antes de aplicar a atualização. Use uma cópia do banco para homologar primeiro. Se precisar desfazer a atualização, restaure o banco e os arquivos da mesma cópia.
+2. Extraia os arquivos na raiz do projeto Laravel, mantendo as pastas. Deixe o Apache apontando para `public`.
+3. No terminal, execute:
+
+   ```powershell
+   composer update bacon/bacon-qr-code --with-dependencies --no-dev
+   php artisan migrate --force
+   php artisan optimize:clear
+   php artisan route:list
+   ```
+
+   Se o projeto ainda estiver sem dependências ou sem `composer.lock`, rode `composer install --no-dev --optimize-autoloader` no lugar do primeiro comando. O QR usa a extensão XMLWriter do PHP. Use PHP 8.2 ou superior e mantenha `pdo_mysql`, `fileinfo` e `mbstring` habilitadas. Para fotos de 5 MB, configure o PHP com `upload_max_filesize=6M` e `post_max_size=8M` ou valores superiores. Reinicie o Apache se alterar o PHP.
+4. Preserve `public/assets/bootstrap.min.css` da instalação anterior. Caso ele ainda não exista, baixe-o uma vez com o comando a seguir. Depois da instalação, o Bootstrap, a foto de fundo e os scripts são servidos pelo Apache local.
+
+   ```powershell
+   curl.exe --fail --location https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css --output public/assets/bootstrap.min.css
+   ```
+
+## Configuração do hotel
+
+- Configure um endereço fixo acessível pelos aparelhos da equipe e pelo Wi-Fi dos hóspedes. Use esse endereço no `APP_URL` e ao gerar os QR codes. Os links assinados usam o endereço de acesso ao painel no momento da geração. Mudanças de domínio, protocolo ou chave do aplicativo exigem novos QR codes.
+- Em **Cadastros**, registre as suítes, piscinas e demais locais com a identificação usada no hotel. Abra **Ver QR code** em cada suíte e use a impressão do navegador para gerar as placas. Áreas comuns são selecionadas no chamado interno.
+- Cadastre administradores e funcionários e atribua cada operacional a um setor. A migração associa os técnicos existentes a Manutenção. As contas antigas de recepção continuam operacionais e o administrador pode definir o setor na tela de cadastros.
+- O sistema cria os setores **Manutenção** e **Governança** e os tipos iniciais de solicitação. O administrador pode criar outros tipos e decidir quais aparecem para hóspedes.
+- Use HTTPS confiável nos celulares para login da equipe e uso do microfone. O cadastro manual funciona sem o complemento de IA local. Para configurar o controle do complemento, veja a seção do Painel Master abaixo.
+- Faça cópias periódicas do banco MySQL e de `storage/app`, que também contém as fotos dos chamados. Guarde a chave `APP_KEY` com a configuração da instalação.
+
+ inicial, entre aspas simples. Nunca coloque a senha original nesse arquivo nem envie o hash ao GitHub.
+
+   ```dotenv
+   RANCHO_MASTER_EMAIL=master@exemplo.com
+   RANCHO_MASTER_PASSWORD_HASH='cole_o_hash_aqui'
+   ```
+
+3. Na raiz do Rancho, rode `php artisan config:clear` e recarregue a página. No **Painel Master → Complemento de IA local**, confirme com a senha original, não com o hash. A geração do hash não ativa a IA.
 
 ## Avisos nos celulares
 
