@@ -10,26 +10,31 @@
     <link rel="stylesheet" href="assets/rancho-offline.css">
     <link rel="manifest" href="rancho.webmanifest">
     <link rel="apple-touch-icon" href="assets/rancho-marca-192.png">
-    <script defer src="assets/rancho-app.js?v=2" data-worker="rancho-sw.js"></script>
+    <script defer src="assets/rancho-app.js?v=4" data-worker="rancho-sw.js"></script>
     <script defer src="assets/rancho-offline-operations.js"></script>
     <script defer src="assets/ticket-quick-search.js"></script>
     <script defer src="assets/rancho-offline-storage.js"></script>
     <script defer src="assets/rancho-offline.js"></script>
 </head>
 <body>
-<main class="container py-4">
-    <header class="d-flex align-items-center gap-3 mb-4">
-        <img src="assets/rancho-marca-192.png" alt="" width="48" height="48">
-        <h1 class="h3 mb-0">Rancho offline</h1>
+<main class="container rancho-offline-shell">
+    <header class="rancho-offline-hero">
+        <img class="rancho-offline-brand" src="assets/logo-rancho-completa.png" alt="Rancho dos Canários" width="160">
+        <div>
+            <p class="rancho-offline-kicker">Chamados da equipe</p>
+            <h1>Operação offline</h1>
+        </div>
     </header>
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-        <span id="offline-connectivity" class="badge text-bg-secondary">Verificando conexão</span>
-        <span id="offline-sync" class="badge text-bg-secondary">Sincronização</span>
+    <div class="rancho-offline-health" aria-label="Estado da conexão">
+        <span id="offline-connectivity" class="badge text-bg-secondary" role="status">Verificando conexão</span>
+        <span id="offline-sync" class="badge text-bg-secondary" role="status">Sincronização</span>
         <button type="button" class="btn btn-sm btn-outline-primary" data-install-app>Instalar aplicativo</button>
     </div>
     <p id="aviso-licenca" class="alert alert-danger py-2" role="status" hidden></p>
     <p id="mensagem" class="alert alert-secondary" role="status">Verificando acesso neste aparelho…</p>
-    <section id="acesso" hidden>
+    <section id="acesso" aria-labelledby="offline-access-title" hidden>
+        <h2 id="offline-access-title" class="h5">Acesso da equipe</h2>
+        <p class="rancho-offline-help">Na primeira vez, conecte-se à rede do Rancho para preparar este aparelho.</p>
         <form id="form-login" autocomplete="on" class="d-grid gap-3">
             <label class="form-label">E-mail
                 <input class="form-control" name="email" type="email" required maxlength="190" autocomplete="username">
@@ -45,12 +50,13 @@
         <a id="offline-online-login" class="mt-3" href="entrar">Entrar no Rancho</a>
     </section>
     <section id="cadastro" hidden>
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-            <span id="usuario"></span>
-            <button class="btn btn-outline-secondary" type="button" id="sair">Sair</button>
+        <div class="rancho-offline-account">
+            <div><span class="rancho-offline-kicker">Conta neste aparelho</span><strong id="usuario"></strong></div>
+            <button class="btn btn-outline-secondary" type="button" id="sair">Desconectar</button>
         </div>
         <nav class="rancho-offline-actions" aria-label="Operação offline">
             <a class="btn btn-outline-primary" href="#offline-chamados">Meus chamados</a>
+            <a class="btn btn-outline-primary" id="offline-new-link" href="#novo-chamado" hidden>Novo chamado</a>
             <a class="btn btn-outline-primary" href="#offline-pendencias">Envios pendentes</a>
         </nav>
         <h2 id="offline-chamados" class="h5">Meus chamados sincronizados</h2>
@@ -132,7 +138,7 @@
         </form>
         <h2 id="offline-pendencias" class="h5 mt-4">Envios pendentes</h2>
         <ul id="pendentes" class="list-group mb-4"></ul>
-        <a href="./">Abrir painel da equipe</a>
+        <a href="./" class="rancho-offline-back">Abrir painel da equipe</a>
     </section>
     <section id="bloqueio" hidden>
         <a class="btn btn-outline-primary" href="login">Consultar acesso ou renovar licença</a>

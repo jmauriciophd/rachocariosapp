@@ -1,18 +1,57 @@
-[hidden] { display: none !important; }
-body { margin: 0; background: #f3f7f5; color: #163b34; font-family: system-ui, sans-serif; }
-main.container { max-width: 46rem; margin: auto; padding: 1rem; }
-.rancho-offline-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
-#cadastro, #acesso, #bloqueio { background: white; border: 1px solid #d7e6df; border-radius: 1rem; padding: 1rem; }
-#novo-chamado { border-top: 1px solid #d7e6df; padding-top: 1rem; }
-.form-control, .form-select { display: block; width: 100%; box-sizing: border-box; }
-button, input, select, textarea { font: inherit; }
-.btn { min-height: 2.75rem; }
-#novo-chamado:not([hidden]), #form-login:not([hidden]), #offline-advanced:not([hidden]) {
-    display: grid;
-    gap: .75rem;
+:root {
+    --rancho-offline-forest: #204b42;
+    --rancho-offline-ink: #163b34;
+    --rancho-offline-paper: #f8f7ef;
+    --rancho-offline-line: #c8d8cf;
+    --rancho-offline-muted: #4e6861;
 }
-#offline-tickets > *, #offline-knowledge > * { padding: .75rem; border: 1px solid #d7e6df; border-radius: .75rem; }
-#offline-tickets, #offline-knowledge { display: grid; gap: .5rem; }
-#offline-connectivity, #offline-sync { display: inline-block; padding: .35rem .55rem; border-radius: .5rem; }
-#offline-sync { background-color: #e8eee9; color: #1c443b; }
-.form-control, .form-select { min-height: 2.75rem; padding: .5rem; border: 1px solid #9db6ae; border-radius: .5rem; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--rancho-offline-paper); color: var(--rancho-offline-ink); font-family: system-ui, sans-serif; }
+.rancho-offline-shell { width: 100%; max-width: 48rem; box-sizing: border-box; margin: auto; padding: clamp(.75rem, 4vw, 1.5rem); }
+.rancho-offline-hero {
+    display: flex; align-items: center; gap: clamp(.8rem, 4vw, 1.6rem);
+    padding: clamp(.85rem, 4vw, 1.5rem); margin-bottom: 1rem;
+    background: linear-gradient(115deg, #163b34, var(--rancho-offline-forest));
+    border-bottom: .25rem solid #c7a96c; border-radius: 1.15rem; color: white;
+}
+.rancho-offline-brand { display: block; width: clamp(4rem, 22vw, 7rem); height: auto; border-radius: .65rem; }
+.rancho-offline-hero h1 { margin: 0; font-size: clamp(1.3rem, 5vw, 2rem); line-height: 1.1; }
+.rancho-offline-kicker { display: block; margin: 0 0 .25rem; font-size: .77rem; font-weight: 650; letter-spacing: .04em; }
+.rancho-offline-hero .rancho-offline-kicker { color: #e2ece5; }
+.rancho-offline-health, .rancho-offline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+#offline-connectivity, #offline-sync { display: inline-block; padding: .48rem .65rem; border-radius: 1rem; font-weight: 650; font-size: .82rem; }
+#offline-connectivity.text-bg-secondary, #offline-connectivity.text-bg-warning { background: #f9e6bb !important; color: #62400e !important; }
+#offline-connectivity.text-bg-success, #offline-sync.text-bg-success { background: #d9eddf !important; color: #204b35 !important; }
+#offline-sync { background: #e8eee9; color: #1c443b; }
+#cadastro, #acesso, #bloqueio {
+    background: white; border: 1px solid var(--rancho-offline-line);
+    border-radius: 1rem; padding: clamp(.85rem, 3vw, 1.4rem); box-shadow: 0 4px 18px #163b340c;
+}
+#acesso { max-width: 32rem; margin-inline: auto; }
+#acesso h2, #cadastro h2 { margin-top: 0; font-size: 1.1rem; }
+.rancho-offline-help { color: var(--rancho-offline-muted); margin-block: .25rem 1rem; }
+.rancho-offline-account { display: flex; gap: .65rem; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.rancho-offline-account .rancho-offline-kicker { color: var(--rancho-offline-muted); }
+.rancho-offline-account strong { overflow-wrap: anywhere; }
+.rancho-offline-shell .btn {
+    box-sizing: border-box; display: inline-flex; min-height: 2.75rem; justify-content: center; align-items: center;
+    padding: .45rem .8rem; border: 1px solid var(--rancho-offline-forest); border-radius: .55rem;
+    color: var(--rancho-offline-forest); background: white; font: inherit; text-decoration: none; cursor: pointer;
+}
+.rancho-offline-shell .btn-primary { background: var(--rancho-offline-forest); color: white; }
+.rancho-offline-shell :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid #8a5d09; outline-offset: 2px; }
+.rancho-offline-shell :is(button, input, select, textarea) { font: inherit; }
+.rancho-offline-shell :is(.form-control, .form-select) {
+    display: block; width: 100%; box-sizing: border-box; min-height: 2.75rem; padding: .5rem; border: 1px solid #9db6ae; border-radius: .5rem;
+}
+#novo-chamado { border-top: 1px solid var(--rancho-offline-line); padding-top: 1rem; }
+#novo-chamado:not([hidden]), #form-login:not([hidden]), #offline-advanced:not([hidden]) { display: grid; gap: .75rem; }
+#offline-advanced { margin: 0; padding: 0; min-width: 0; border: 0; }
+#offline-tickets > *, #offline-knowledge > * { padding: .75rem; border: 1px solid var(--rancho-offline-line); border-radius: .75rem; }
+#offline-tickets, #offline-knowledge { display: grid; gap: .5rem; margin-bottom: .85rem; }
+#offline-online-login, .rancho-offline-back { display: inline-block; margin-top: .65rem; color: var(--rancho-offline-forest); }
+#offline-chamados, #novo-chamado, #offline-pendencias { scroll-margin-top: 1rem; }
+#mensagem { padding: .65rem .85rem; border: 1px solid var(--rancho-offline-line); border-radius: .6rem; }
+[data-quick-search] > .d-flex { display: flex; gap: .5rem; margin-block: .25rem .65rem; }
+[data-quick-query] { flex: 1 1 auto; min-width: 0; }
+[data-quick-local-submit] { flex: 0 0 auto; }

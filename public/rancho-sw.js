@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = 'rancho-offline:' + scope + ':';
-const cacheName = cachePrefix + '9';
+const cacheName = cachePrefix + '10';
 const shell = new URL('offline-app.html', scope).href;
 const requiredAssets = [
     shell,
@@ -11,6 +11,7 @@ const requiredAssets = [
         'assets/rancho-offline.css',
         'assets/rancho-offline-operations.js',
         'assets/ticket-quick-search.js',
+        'assets/logo-rancho-completa.png',
         'assets/rancho-marca-192.png',
         'assets/rancho-marca-512.png',
         'rancho.webmanifest',
@@ -42,7 +43,7 @@ self.addEventListener('fetch', event => {
     resource.search = '';
     if (request.mode !== 'navigate' && !assets.includes(resource.href)) return;
 
-    event.respondWith(fetch(request).catch(async () => {
+    async function fallback() {
         const cache = await caches.open(cacheName);
         if (request.mode !== 'navigate') return (await cache.match(resource.href)) || Response.error();
         if (offlineRoutes.includes(new URL(request.url).pathname)) {
@@ -57,5 +58,16 @@ self.addEventListener('fetch', event => {
             });
         }
         return Response.redirect(new URL('cadastro?sem-rede=1', scope).href, 302);
-    }));
+    }
+
+    const forceOffline = request.mode === 'navigate' && offlineRoutes.includes(resource.pathname) &&
+        new URL(request.url).searchParams.get('sem-rede') === '1';
+    if (forceOffline) {
+        event.respondWith(fallback());
+        return;
+    }
+    event.respondWith(fetch(request).then(response =>
+        request.mode === 'navigate' && [502, 503, 504].includes(response.status)
+            ? fallback() : response
+    ).catch(fallback));
 });

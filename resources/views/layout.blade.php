@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#204b42">
     <link rel="manifest" href="{{ asset('rancho.webmanifest') }}?v=marca-completa">
     <link rel="apple-touch-icon" href="{{ asset('assets/rancho-marca-192.png') }}">
-    <script defer src="{{ asset('assets/rancho-app.js') }}?v=3" data-worker="{{ asset('rancho-sw.js') }}"></script>
+    <script defer src="{{ asset('assets/rancho-app.js') }}?v=4" data-worker="{{ asset('rancho-sw.js') }}"></script>
     <link rel="stylesheet" href="{{ asset('assets/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/hotel.css') }}?v={{ filemtime(public_path('assets/hotel.css')) }}">
     <link rel="stylesheet" href="{{ asset('assets/painel-rancho.css') }}?v={{ filemtime(public_path('assets/painel-rancho.css')) }}">
@@ -69,6 +69,8 @@
         <script defer src="{{ asset('assets/rancho-offline-prepare.js') }}"
             data-endpoint="{{ route('rancho.offline.prepare') }}" data-account="{{ auth()->id() }}"
             data-csrf="{{ csrf_token() }}"></script>
+        <script defer src="{{ asset('assets/rancho-connection.js') }}"
+            data-probe="{{ route('rancho.sync') }}" data-offline="{{ route('mobile.create') }}"></script>
         <script defer src="{{ asset('assets/rancho-queue.js') }}"></script>
         <dialog id="ticket-dialog" class="ticket-dialog" aria-labelledby="ticket-dialog-label">
             <header><strong id="ticket-dialog-label">Detalhes do chamado</strong><form method="dialog"><button class="btn btn-outline-primary" aria-label="Fechar detalhes">Fechar</button></form></header>
@@ -80,6 +82,9 @@
                 @include('operations-bar')
             @endif
             @include('feedback')
+            <p class="alert alert-warning" role="status" data-rancho-connection-notice hidden>
+                <span data-rancho-connection-message></span>
+            </p>
             <p class="small" data-rancho-offline-controls hidden>
                 <button type="button" class="btn btn-sm btn-outline-primary" data-rancho-offline-prepare>Preparar acesso offline</button>
                 <a href="{{ route('mobile.create') }}">Abrir operação offline</a>

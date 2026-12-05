@@ -1,0 +1,86 @@
+(() => {
+    const settings = document.currentScript.dataset;
+    if (!window.isSecureContext || !navigator.serviceWorker ||
+        !(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)) return;
+
+    const notice = document.querySelector('[data-rancho-connection-notice]');
+    const message = notice.querySelector('[data-rancho-connection-message]');
+    const dirtyForms = new Set();
+    let missedProbes = 0;
+    let probing = false;
+    let switching = false;
+
+    function formEdited(event) {
+        const field = event.target;
+        if (!event.isTrusted || !field.matches('input:not([type="hidden"]), textarea, select')) return;
+        const form = field.form;
+        if (form?.closest('main, dialog') && form.method.toLowerCase() === 'post') dirtyForms.add(form);
+    }
+    document.addEventListener('input', formEdited);
+    document.addEventListener('change', formEdited);
+    document.addEventListener('submit', event => {
+        if ((!navigator.onLine || missedProbes >= 2) && dirtyForms.has(event.target) &&
+            !event.target.matches('#ticket')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            useOffline();
+        }
+    }, true);
+    document.addEventListener('reset', event => {
+        dirtyForms.delete(event.target);
+        if (!navigator.onLine || missedProbes >= 2) setTimeout(useOffline, 0);
+    });
+
+    function useOffline() {
+        if (switching || document.hidden) return;
+        if ([...dirtyForms].some(form => form.isConnected && !form.hidden)) {
+            message.textContent = 'Sem conexão com o Rancho. Mantive esta tela aberta para preservar o que você está preenchendo.';
+            notice.hidden = false;
+            return;
+        }
+        if (!navigator.serviceWorker.controller) {
+            message.textContent = 'Sem conexão com o Rancho. Reconecte-se para terminar de preparar o app neste aparelho.';
+            notice.hidden = false;
+            return;
+        }
+        switching = true;
+        const offline = new URL(settings.offline);
+        offline.searchParams.set('sem-rede', '1');
+        location.replace(offline.href);
+    }
+
+    async function check() {
+        if (switching || probing || document.hidden) return;
+        if (!navigator.onLine) {
+            useOffline();
+            return;
+        }
+        probing = true;
+        try {
+            const response = await fetch(settings.probe, {
+                headers: {'Accept': 'application/json'},
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: AbortSignal.timeout(3500),
+            });
+            // Authorization, license and rate-limit responses still prove the server is reachable.
+            if ([502, 503, 504].includes(response.status)) throw Error('Rancho indisponível');
+            missedProbes = 0;
+            notice.hidden = true;
+        } catch {
+            missedProbes++;
+            if (missedProbes >= 2) useOffline();
+            else setTimeout(check, 1500);
+        } finally {
+            probing = false;
+        }
+    }
+
+    window.addEventListener('offline', useOffline);
+    window.addEventListener('online', check);
+    window.addEventListener('pageshow', check);
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!navigator.onLine) useOffline(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 15000);
+    check();
+})();

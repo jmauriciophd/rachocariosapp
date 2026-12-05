@@ -61,7 +61,7 @@ Esta etapa configura o acesso ao controle do complemento de IA. Use uma senha ex
 ## Testar o aplicativo sem rede
 
 1. No celular, abra o aplicativo instalado pelo endereço HTTPS do Rancho e entre normalmente. Aguarde **Acesso offline preparado neste aparelho**. Se estiver usando o navegador em vez do aplicativo instalado, clique em **Preparar acesso offline** depois do login.
-2. Desligue o Wi-Fi e os dados móveis e reabra o Rancho pelo ícone. Confira **Meus chamados** e teste um andamento ou um novo chamado, conforme as permissões do perfil. O registro fica em **Envios pendentes** até o servidor confirmar.
+2. Com o app instalado aberto, desligue o Wi-Fi e os dados móveis. O Rancho abre a tela offline automaticamente sem encerrar a sessão. Se você estiver preenchendo um formulário, o app mantém a tela aberta para preservar o texto. Confira **Meus chamados** e teste um andamento ou um novo chamado, conforme as permissões do perfil. O registro fica em **Envios pendentes** até o servidor confirmar.
 3. Religue a rede do Rancho e mantenha o aplicativo aberto. O envio ocorre automaticamente e mostra **Dados sincronizados com o servidor.** quando não restarem pendências. No chamado, abra **Histórico do Chamado** para conferir o nome da pessoa e o identificador do app que enviou. O identificador é do navegador/app e não é o número de série do aparelho.
 4. O modo offline usa os dados já sincronizados e vale por até 72 horas. Sair desconecta a conta no aparelho sem apagar os rascunhos locais. O modo offline não substitui o painel completo, relatórios ou funções administrativas.
 

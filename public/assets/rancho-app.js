@@ -6,6 +6,10 @@
         });
     }
 
+    if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) {
+        for (const button of document.querySelectorAll('[data-install-app]')) button.hidden = true;
+    }
+
     let installPrompt;
     window.addEventListener('beforeinstallprompt', event => {
         event.preventDefault();

@@ -251,6 +251,7 @@
         const cached = await access('snapshots', 'readonly', store => store.get(snapshot.user.id));
         const localData = cached ? await decrypt(cached) : {};
         if (session === snapshot && !signingOut) operational.render(localData);
+        app('offline-new-link').hidden = !snapshot.access?.create;
         app('novo-chamado').hidden = !snapshot.access?.create;
         app('novo-chamado').classList.toggle('d-grid', Boolean(snapshot.access?.create));
         await list(snapshot);
