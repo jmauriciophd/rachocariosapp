@@ -50,11 +50,43 @@ class Ticket extends Model
         });
     }
 
+    public function scopeMarkedImportant(Builder $query, bool $important = true): Builder
+    {
+        if (!$important) {
+            return $query->where('important', false)->where('origin', '!=', 'hospede');
+        }
+
+        return $query->where(fn (Builder $scope) => $scope
+            ->where('important', true)->orWhere('origin', 'hospede'));
+    }
+
     public function scopeRequiringAttention(Builder $query): Builder
     {
         return $query->whereIn('status', ['aguardando', 'andamento'])
             ->where(fn (Builder $scope) => $scope->where('due_at', '<', now())
-                ->orWhere('priority', 'critica')->orWhere('important', true));
+                ->orWhere('priority', 'critica')->orWhere(fn (Builder $items) => $items->markedImportant()));
+    }
+
+    public function scopeOperationalOrder(Builder $query): Builder
+    {
+        $reference = now();
+
+        return $query
+            ->orderByRaw(<<<'SQL'
+                CASE
+                    WHEN tickets.status NOT IN ('aguardando', 'andamento') THEN 5
+                    WHEN tickets.important = 1 OR tickets.origin = 'hospede' THEN 0
+                    WHEN tickets.priority = 'critica' THEN 1
+                    WHEN tickets.priority = 'alta'
+                        OR (tickets.priority = 'media' AND tickets.due_at < ?) THEN 2
+                    WHEN tickets.priority = 'media' OR tickets.due_at < ? THEN 3
+                    ELSE 4
+                END
+                SQL, [$reference, $reference])
+            ->orderByRaw("CASE WHEN tickets.status IN ('aguardando', 'andamento') AND tickets.due_at < ? THEN 0 ELSE 1 END", [$reference])
+            ->orderBy('tickets.created_at')
+            ->orderByRaw("CASE WHEN tickets.status = 'andamento' THEN 1 ELSE 0 END")
+            ->orderBy('tickets.id');
     }
 
     public function sector(): BelongsTo
@@ -85,6 +117,31 @@ class Ticket extends Model
     public function events(): HasMany
     {
         return $this->hasMany(TicketEvent::class)->orderByDesc('id');
+    }
+
+    public function assistantTurns(): HasMany
+    {
+        return $this->hasMany(AssistantTurn::class);
+    }
+
+    public function scopeWithOpeningIndicators(Builder $query): Builder
+    {
+        return $query->withExists([
+            'assistantTurns as opened_with_ai' => fn (Builder $turns) => $turns
+                ->where('tool', 'open_ticket')->where('outcome', 'executed'),
+            'events as opened_offline' => fn (Builder $events) => $events
+                ->where('action', 'Chamado aberto')->whereNotNull('offline_device'),
+        ]);
+    }
+
+    public function isImportant(): bool
+    {
+        return $this->important || $this->origin === 'hospede';
+    }
+
+    public function isQueueOverdue(): bool
+    {
+        return in_array($this->status, ['aguardando', 'andamento'], true) && $this->overdue();
     }
 
     public function openingPhotoPaths(): array

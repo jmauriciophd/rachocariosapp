@@ -34,6 +34,15 @@ h1 { font-weight: 750; }
 .metric strong { display: block; font-size: 1.55rem; line-height: 1.1; }
 .ticket-list { display: grid; gap: 9px; }
 .ticket-row { display: grid; grid-template-columns: minmax(0,2fr) minmax(112px,1fr) minmax(110px,1fr) minmax(120px,1fr); align-items: center; gap: 12px; padding: 15px; }
+.ticket-indicators { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-width: 0; }
+.ticket-indicators .tag .hotel-icon { width: .875rem; height: .875rem; flex: 0 0 auto; }
+.ticket-indicators .tag-critica { background: #fbe1e3; color: #8b1927; }
+.ticket-indicators .tag-alta { background: #fde7d0; color: #824015; }
+.ticket-indicators .tag-baixa { background: #deefdf; color: #245632; }
+.tag-ticket-important { background: #fff0bd; color: #634811; }
+.tag-ticket-late { background: #862435; color: #fff; }
+.tag-ticket-source { background: #e4edf5; color: #264760; }
+.ticket-row-critical-late { border-inline-start: 4px solid #a41f35; }
 .ticket-row a { font-weight: 700; overflow-wrap: anywhere; }
 .login-shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0,1.35fr) minmax(320px,1fr); }
 .login-scene { background: linear-gradient(0deg,#183b33ed 0%,#183b3325 65%), url('login-hotel.webp') center/cover, #315e51; display: flex; align-items: end; padding: clamp(24px,6vw,90px); color: white; min-height: 280px; }

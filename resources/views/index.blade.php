@@ -50,15 +50,12 @@
 @include('filters', ['externalSearch' => true])
 <div class="ticket-list" id="resultados">
     @forelse($tickets as $ticket)
-        <article class="ticket-row surface">
+        <article class="ticket-row surface{{ $ticket->priority === 'critica' && $ticket->isQueueOverdue() ? ' ticket-row-critical-late' : '' }}">
             <div><div class="small text-secondary">#{{ $ticket->id }} · {{ $ticket->origin === 'hospede' ? 'Hóspede' : 'Equipe' }} · {{ $ticket->created_at->format('d/m H:i') }}</div>
                 <a data-ticket-dialog href="{{ route('tickets.show', $ticket) }}">{{ $ticket->title }}</a>
             </div>
             <div><strong class="small">{{ $ticket->location }}</strong> @if($ticket->occupancy === 'ocupado')<span class="tag tag-media">Ocupado</span>@endif<div class="small text-secondary">{{ $ticket->sector?->name ?? 'Sem setor' }}</div></div>
-            <div><span class="tag tag-{{ $ticket->priority }}">{{ \App\Models\Ticket::PRIORITIES[$ticket->priority] }}</span>
-                @if($ticket->overdue())<span class="badge text-bg-danger">Atrasado</span>@endif
-                @if($ticket->important)<span class="badge text-bg-warning">Importante</span>@endif
-            </div>
+            @include('ticket-indicators')
             <div><div class="small fw-semibold">{{ $ticket->triage_required ? 'Aguardando triagem' : $statusLabels[$ticket->status] }}</div><div class="small text-secondary">{{ $ticket->assignee?->name ?? 'Sem responsável' }}</div></div>
         </article>
     @empty

@@ -105,7 +105,7 @@
 
     <section class="surface overview-card">
         <header class="overview-header">
-            <div><h2 class="h5 mb-1">Atenção imediata</h2><p class="small text-secondary mb-0">Chamados com prazo vencido ou prioridade alta</p></div>
+            <div><h2 class="h5 mb-1">Atenção imediata</h2><p class="small text-secondary mb-0">Importantes, críticos, de prioridade alta ou com prazo vencido</p></div>
             <a href="{{ route('tickets.index') }}">Ver chamados</a>
         </header>
         <ul class="overview-urgent">
@@ -113,7 +113,7 @@
                 <li>
                     <div><a data-ticket-dialog href="{{ route('tickets.show', $ticket) }}">#{{ $ticket->id }} · {{ $ticket->title }}</a>
                         <div class="small text-secondary">{{ $ticket->location }} · {{ $ticket->sector?->name ?? 'Sem setor' }}</div></div>
-                    <span class="tag tag-alta">{{ $ticket->overdue() ? 'Atrasado' : 'Alta prioridade' }}</span>
+                    @include('ticket-indicators')
                 </li>
             @empty
                 <li class="text-secondary small">Nenhum chamado urgente no momento.</li>

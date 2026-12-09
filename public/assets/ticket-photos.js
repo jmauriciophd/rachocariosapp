@@ -2,6 +2,9 @@
     const widget = document.querySelector('[data-ticket-photos]');
     if (!widget || typeof DataTransfer !== 'function' || typeof URL.createObjectURL !== 'function') return;
 
+    const form = widget.closest('form');
+    const titleRow = widget.querySelector('.ticket-photo-title-row');
+    const summary = widget.querySelector('[data-photo-summary]');
     const gallery = widget.querySelector('input[name="photos[]"]');
     const camera = widget.querySelector('[data-photo-camera]');
     const toggle = widget.querySelector('[data-photo-toggle]');
@@ -13,6 +16,7 @@
     const maxBytes = 5 * 1024 * 1024;
     const validTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
     const selected = [];
+    let dragDepth = 0;
 
     // Browsers without writable FileList keep the normal multipart input.
     try {
@@ -35,23 +39,17 @@
     function render() {
         previews.replaceChildren(...selected.map(({file, url}, index) => {
             const item = document.createElement('li');
-            item.className = 'col-6 col-sm-4 col-lg-3';
-            const card = document.createElement('div');
-            card.className = 'border rounded p-2 h-100';
-            const surface = document.createElement('div');
-            surface.className = 'ratio ratio-4x3';
+            item.className = 'ticket-photo-preview';
             const image = document.createElement('img');
-            image.className = 'rounded object-fit-cover';
             image.src = url;
             image.alt = file.name ? 'Prévia de ' + file.name : 'Prévia da foto ' + (index + 1);
             image.loading = 'lazy';
             image.decoding = 'async';
-            surface.append(image);
 
             const remove = document.createElement('button');
             remove.type = 'button';
-            remove.className = 'btn btn-outline-secondary btn-sm mt-2 w-100';
-            remove.textContent = 'Remover';
+            remove.className = 'ticket-photo-remove';
+            remove.textContent = '×';
             remove.setAttribute('aria-label', 'Remover foto ' + (index + 1) + (file.name ? ': ' + file.name : ''));
             remove.addEventListener('click', () => {
                 const [removed] = selected.splice(index, 1);
@@ -62,11 +60,12 @@
                 const buttons = previews.querySelectorAll('button');
                 (buttons[Math.min(index, buttons.length - 1)] || toggle).focus();
             });
-            card.append(surface, remove);
-            item.append(card);
+            item.append(image, remove);
             return item;
         }));
         previews.hidden = selected.length === 0;
+        summary.hidden = selected.length === 0 && error.hidden;
+        form.toggleAttribute('data-ticket-photo-pending', selected.length > 0);
         status.textContent = selected.length + ' de ' + maxCount + ' fotos selecionadas.';
     }
 
@@ -110,24 +109,66 @@
         render();
     }
 
-    toggle.addEventListener('click', () => {
-        options.hidden = !options.hidden;
-        toggle.setAttribute('aria-expanded', String(!options.hidden));
-    });
-    options.addEventListener('keydown', event => {
-        if (event.key !== 'Escape') return;
-        options.hidden = true;
-        toggle.setAttribute('aria-expanded', 'false');
+    function setMenu(open) {
+        options.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+    }
+
+    toggle.addEventListener('click', () => setMenu(options.hidden));
+    widget.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || options.hidden) return;
+        setMenu(false);
         toggle.focus();
     });
-    widget.querySelector('[data-photo-source="camera"]').addEventListener('click', () => camera.click());
-    widget.querySelector('[data-photo-source="gallery"]').addEventListener('click', () => gallery.click());
+    document.addEventListener('pointerdown', event => {
+        if (!options.hidden && !toggle.contains(event.target) && !options.contains(event.target)) setMenu(false);
+    });
+    for (const source of ['camera', 'gallery']) {
+        const input = source === 'camera' ? camera : gallery;
+        widget.querySelector('[data-photo-source="' + source + '"]').addEventListener('click', () => {
+            setMenu(false);
+            toggle.focus();
+            input.click();
+        });
+    }
+
+    const hasDraggedFiles = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+    function endDrag() {
+        dragDepth = 0;
+        titleRow.removeAttribute('data-photo-dragging');
+    }
+
+    form.addEventListener('dragenter', event => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        dragDepth++;
+        titleRow.setAttribute('data-photo-dragging', '');
+    });
+    form.addEventListener('dragover', event => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        titleRow.setAttribute('data-photo-dragging', '');
+    });
+    form.addEventListener('dragleave', event => {
+        if (!hasDraggedFiles(event)) return;
+        if (--dragDepth <= 0) endDrag();
+    });
+    form.addEventListener('drop', event => {
+        if (!event.dataTransfer?.files.length && !hasDraggedFiles(event)) return;
+        event.preventDefault();
+        endDrag();
+        setMenu(false);
+        addFiles([...event.dataTransfer.files]);
+    });
     gallery.addEventListener('change', () => addFiles([...gallery.files]));
     camera.addEventListener('change', () => {
         addFiles([...camera.files]);
         camera.value = '';
     });
-    widget.closest('form').addEventListener('reset', () => {
+    form.addEventListener('reset', () => {
+        endDrag();
+        setMenu(false);
         for (const item of selected.splice(0)) URL.revokeObjectURL(item.url);
         clearError();
         render();

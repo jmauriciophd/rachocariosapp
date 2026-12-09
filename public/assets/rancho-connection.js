@@ -29,7 +29,7 @@
     document.addEventListener('input', formEdited);
     document.addEventListener('change', formEdited);
     document.addEventListener('submit', event => {
-        if ((!navigator.onLine || missedProbes >= 2) && dirtyForms.has(event.target) &&
+        if ((!navigator.onLine || missedProbes >= 2) && (dirtyForms.has(event.target) || event.target.hasAttribute('data-ticket-photo-pending')) &&
             !event.target.matches('#ticket')) {
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -43,7 +43,8 @@
 
     function useOffline() {
         if (switching || document.hidden) return;
-        if ([...dirtyForms].some(form => form.isConnected && !form.hidden)) {
+        if ([...dirtyForms].some(form => form.isConnected && !form.hidden) ||
+            document.querySelector('form[data-ticket-photo-pending]')) {
             message.textContent = 'Sem conexão com o Rancho. Mantive esta tela aberta para preservar o que você está preenchendo.';
             notice.hidden = false;
             return;

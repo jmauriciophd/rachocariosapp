@@ -20,7 +20,7 @@
         <label class="col-md-6">Prioridade
             <select class="form-select" name="priority" required>
                 @foreach(\App\Models\Ticket::PRIORITIES as $key => $label)
-                    @continue($ticket->origin === 'hospede' && !in_array($key, ['alta', 'critica']))
+                    @continue($ticket->isImportant() && !\App\Services\TicketPriority::isHigh($key))
                     <option value="{{ $key }}" @selected(old('priority', $ticket->priority) === $key)>{{ $label }}</option>
                 @endforeach
             </select>

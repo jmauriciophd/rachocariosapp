@@ -171,4 +171,5 @@ Route::middleware('auth')->group(function () {
     Route::post('/chamados', [TicketController::class, 'store'])->name('tickets.store');
     Route::get('/chamados/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
     Route::post('/chamados/{ticket}/atualizar', [TicketController::class, 'update'])->name('tickets.update');
+    Route::post('/chamados/{ticket}/prioridade', \App\Http\Controllers\TicketPriorityController::class)->name('tickets.importance');
 });

@@ -29,9 +29,10 @@ class AdminDashboardController
         $sectors = (clone $pending)->leftJoin('sectors', 'sectors.id', '=', 'tickets.sector_id')
             ->selectRaw('sectors.name, COUNT(*) AS total')->groupBy('sectors.id', 'sectors.name')->orderByDesc('total')->get();
         $urgent = (clone $pending)->with('sector')
-            ->where(fn ($query) => $query->whereIn('priority', ['alta', 'critica'])->orWhere('due_at', '<', now()))
-            ->orderByRaw('CASE WHEN due_at < ? THEN 0 ELSE 1 END', [now()])
-            ->oldest()->limit(8)->get();
+            ->whereIn('status', ['aguardando', 'andamento'])
+            ->where(fn ($query) => $query->whereIn('priority', ['alta', 'critica'])
+                ->orWhere('due_at', '<', now())->orWhere(fn ($items) => $items->markedImportant()))
+            ->withOpeningIndicators()->operationalOrder()->limit(8)->get();
 
         $openedByDay = $opened->selectRaw('DATE(created_at) AS day, COUNT(*) AS total')->groupByRaw('DATE(created_at)')->pluck('total', 'day');
         $closedByDay = $closed->selectRaw('DATE(completed_at) AS day, COUNT(*) AS total')->groupByRaw('DATE(completed_at)')->pluck('total', 'day');

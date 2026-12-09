@@ -11,10 +11,11 @@
 <h1 class="h2 mt-2">#{{ $ticket->id }} · {{ $ticket->title }}</h1>
 @if($ticket->triage_required)
     <p class="alert alert-info">Aguardando triagem do setor.</p>
-    @if($admin && $user->allows('tickets.assign') && $user->allows('tickets.priority') && $user->allows('tickets.deadline') && $user->allows('tickets.status') && $user->allows('tickets.edit'))
+    @if($admin && $user->allows('tickets.assign') && \App\Services\TicketPriority::canManage($user, $ticket) && $user->allows('tickets.deadline') && $user->allows('tickets.status') && $user->allows('tickets.edit'))
         @include('ticket-triage')
     @endif
 @endif
+@include('ticket-priority')
 @if(!$finished && $user->allows('tickets.edit') && ($admin || $assigned || ($ticket->triage_required && $user->role === 'recepcao' && (int) $ticket->user_id === $user->id)))
     <details class="surface p-3 mb-3"><summary>Editar título e descrição</summary>
         <form method="post" action="{{ route('tickets.update', $ticket) }}" class="mt-2">@csrf
@@ -32,9 +33,7 @@
 <div class="surface p-3 p-md-4 mb-3">
     <div class="d-flex flex-wrap gap-2 mb-3">
         <span class="tag">{{ \App\Models\Ticket::statuses()[$ticket->status] }}</span>
-        <span class="tag tag-{{ $ticket->priority }}">{{ \App\Models\Ticket::PRIORITIES[$ticket->priority] }}</span>
-        @if($ticket->overdue())<span class="badge text-bg-danger">Atrasado</span>@endif
-        @if($ticket->important)<span class="badge text-bg-warning">Importante</span>@endif
+        @include('ticket-indicators')
     </div>
     <dl class="row mb-0">
         <dt class="col-sm-4">Solicitante</dt><dd class="col-sm-8">{{ $ticket->guest_name ?? $ticket->requester?->name ?? 'Não identificado' }} · {{ $ticket->origin === 'hospede' ? 'Hóspede' : 'Equipe' }}</dd>
@@ -124,7 +123,7 @@
                         <button class="btn btn-outline-primary" name="action" value="atribuir">Atribuir</button>
                     </form>
                 @endif
-                @if(!$user->allows('tickets.priority'))
+                @if(!\App\Services\TicketPriority::canManage($user, $ticket))
                 @elseif($ticket->origin === 'hospede')
                     <div class="col-md-4">
                         <span class="form-label d-block">Prioridade do hóspede</span>
@@ -135,6 +134,7 @@
                     <label class="form-label" for="priority">Revisar prioridade</label>
                     <select class="form-select mb-2" id="priority" name="priority" required>
                         @foreach(\App\Models\Ticket::PRIORITIES as $key => $label)
+                            @continue($ticket->isImportant() && !\App\Services\TicketPriority::isHigh($key))
                             <option value="{{ $key }}" @selected($ticket->priority === $key)>{{ $label }}</option>
                         @endforeach
                     </select>

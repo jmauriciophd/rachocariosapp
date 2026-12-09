@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\RequestType;
 use App\Models\Ticket;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -13,14 +14,27 @@ use Throwable;
 
 class TicketOpening
 {
-    public function create(Ticket $ticket, ?RequestType $type, ?UploadedFile $photo, ?string $offlineDevice = null, array $additionalPhotos = []): Ticket
+    public function create(Ticket $ticket, ?RequestType $type, ?UploadedFile $photo, ?string $offlineDevice = null, array $additionalPhotos = [], ?User $actor = null): Ticket
     {
         $paths = [];
         try {
-            return DB::transaction(function () use ($ticket, $type, $photo, $offlineDevice, $additionalPhotos, &$paths) {
+            return DB::transaction(function () use ($ticket, $type, $photo, $offlineDevice, $additionalPhotos, $actor, &$paths) {
                 if ($type) {
                     $ticket->sector_id = $type->sector_id;
                     $ticket->request_type_id = $type->id;
+                }
+                $before = TicketPriority::state($ticket);
+                $guest = $ticket->origin === 'hospede';
+                if ($guest) {
+                    $ticket->important = true;
+                    $ticket->priority = TicketPriority::elevated($ticket->priority);
+                } elseif ($ticket->important || $ticket->priority !== 'media') {
+                    abort_unless($actor && TicketPriority::canManage($actor, $ticket), 403,
+                        'Somente a gestão do setor pode definir a prioridade do chamado.');
+                    if ($ticket->important) {
+                        $before['important'] = false;
+                        $ticket->priority = TicketPriority::elevated($ticket->priority);
+                    }
                 }
                 $ticket->status = 'aguardando';
                 $photos = $photo ? [$photo, ...$additionalPhotos] : $additionalPhotos;
@@ -41,9 +55,15 @@ class TicketOpening
                 if ($ticket->triage_required) {
                     Operations::notifyTriage($ticket);
                 }
-                $event = $ticket->events()->make(['user_id' => $ticket->user_id, 'action' => 'Chamado aberto']);
+                $event = $ticket->events()->make([
+                    'user_id' => $ticket->user_id, 'action' => 'Chamado aberto',
+                    'note' => $guest ? 'Prioridade automática para pedido de hóspede.' : null,
+                ]);
                 $event->offline_device = $offlineDevice;
                 $event->save();
+                if (!$guest && $ticket->important && $actor) {
+                    TicketPriority::record($actor, $ticket, $before);
+                }
 
                 return $ticket;
             });

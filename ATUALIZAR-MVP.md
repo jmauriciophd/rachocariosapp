@@ -157,3 +157,11 @@ Novos cadastros recebem um apelido curto baseado no nome real. Por exemplo, Joã
 - Nas filas de chamados, a busca fica no cabeçalho, com lupa. Use **Filtrar** para ver as opções de status, prioridade, responsável e datas. É possível combinar texto com os demais filtros.
 - O cartão **Exigem atenção** abre os chamados ainda em atendimento que estão atrasados, críticos ou marcados como importantes. Um chamado aparece uma vez, mesmo quando atende a mais de uma dessas condições.
 - **Exportar CSV** fica em **Relatório de manutenção**, ao lado do PDF, e usa o recorte selecionado. Sem filtros, o recorte são os últimos 30 dias, incluindo hoje. O CSV respeita a permissão de exportar e de consultar todos os chamados.
+
+## Fila de chamados: prioridade e anexos
+
+- Faça backup e rode `php artisan migrate` ao atualizar. A migração dos indicadores adiciona índices de consulta ao histórico existente.
+- Na fila ativa a ordem é Importante, Crítica, Alta, Média e Baixa. Quando o prazo vence, a Baixa sobe um nível na fila e a Média disputa a faixa da Alta, ficando à frente de Altas ainda no prazo. A prioridade gravada não muda por causa do atraso. Entre chamados da mesma faixa, atrasados e aberturas mais antigas vêm primeiro. Chamados concluídos ou aguardando aprovação não passam à frente das pendências de execução.
+- Administradores/gestores e chefes de setor com permissão para prioridade podem marcar um chamado de seu escopo como Importante. A marcação eleva para Alta (ou mantém Crítica). Desmarcar não reduz o nível atual. Pedidos de hóspedes permanecem importantes. O histórico registra a mudança e o responsável.
+- Os selos de origem aparecem quando há registro de abertura pelo Atendente IA ou de sincronização off-line. Consultar ou anotar em um chamado existente não muda sua origem.
+- No formulário web ou no PWA conectado, o clipe ao lado do título abre Câmera ou Galeria. Também é possível arrastar fotos no computador. São até cinco JPEG, PNG ou WebP, de até 5 MB cada, nos perfis que já têm acesso a fotos. O modo Chamados Off-line continua com o fluxo simples de uma foto; abrir o seletor ou tirar a foto não envia nada até registrar.

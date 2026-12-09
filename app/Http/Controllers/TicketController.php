@@ -8,6 +8,7 @@ use App\Models\RequestType;
 use App\Models\Sector;
 use App\Models\User;
 use App\Services\TicketOpening;
+use App\Services\TicketPriority;
 use App\Services\OfflineDevice;
 use App\Services\Operations;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +21,14 @@ use Illuminate\Validation\ValidationException;
 class TicketController
 {
     private const PDF_TICKET_LIMIT = 300;
+    private const PHOTO_MESSAGES = [
+        'photos.max' => 'Selecione até cinco fotos.',
+        'photos.*.image' => 'Anexe apenas imagens JPEG, PNG ou WebP.',
+        'photos.*.mimes' => 'Anexe apenas imagens JPEG, PNG ou WebP.',
+        'photos.*.max' => 'Cada foto pode ter até 5 MB.',
+        'photos.*.dimensions' => 'A foto pode ter até 10.000 pixels de largura e de altura.',
+    ];
+
     private function validatedFilters(Request $request): array
     {
         $filters = $request->validate([
@@ -46,10 +55,13 @@ class TicketController
     {
         $filters ??= $this->validatedFilters($request);
         $query = Ticket::visibleTo($request->user());
-        foreach (['status', 'priority', 'area', 'occupancy', 'location', 'important', 'sector_id', 'assignee_id'] as $field) {
+        foreach (['status', 'priority', 'area', 'occupancy', 'location', 'sector_id', 'assignee_id'] as $field) {
             if (isset($filters[$field])) {
                 $query->where($field, $filters[$field]);
             }
+        }
+        if (isset($filters['important'])) {
+            $query->markedImportant((bool) $filters['important']);
         }
         if (isset($filters['from'])) {
             $query->where('created_at', '>=', \Illuminate\Support\Carbon::parse($filters['from'])->startOfDay());
@@ -108,12 +120,10 @@ class TicketController
             $query->where('status', '!=', 'concluida');
         }
         $tickets = $query->with(['assignee:id,name', 'sector:id,name'])
-            ->orderByRaw("CASE priority WHEN 'critica' THEN 0 WHEN 'alta' THEN 1 WHEN 'media' THEN 2 ELSE 3 END")
-            ->orderByRaw("CASE origin WHEN 'hospede' THEN 0 ELSE 1 END")
-            ->oldest()->orderBy('id')->paginate(20, [
+            ->operationalOrder()->select([
                 'id', 'origin', 'created_at', 'title', 'location', 'occupancy', 'sector_id',
                 'priority', 'status', 'due_at', 'important', 'triage_required', 'assignee_id',
-            ])->withQueryString();
+            ])->withOpeningIndicators()->paginate(20)->withQueryString();
         $visible = Ticket::visibleTo($user)->when($mine, fn ($q) => $q->where('assignee_id', $user->id))->where('status', '!=', 'concluida');
         $attentionCount = (clone $visible)->requiringAttention()->count();
         $counts = $visible->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
@@ -237,13 +247,7 @@ class TicketController
                 'photo' => $user->role === 'recepcao' ? 'prohibited' : $photoRules,
                 'photos' => $canAttachMultiple ? 'nullable|array|list|max:5|prohibits:photo' : 'prohibited',
                 'photos.*' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=10000,max_height=10000',
-            ], [
-                'photos.max' => 'Selecione até cinco fotos.',
-                'photos.*.image' => 'Anexe apenas imagens JPEG, PNG ou WebP.',
-                'photos.*.mimes' => 'Anexe apenas imagens JPEG, PNG ou WebP.',
-                'photos.*.max' => 'Cada foto pode ter até 5 MB.',
-                'photos.*.dimensions' => 'A foto pode ter até 10.000 pixels de largura e de altura.',
-            ]);
+            ], self::PHOTO_MESSAGES);
             $ticket = new Ticket([
                 'title' => $data['title'], 'description' => $data['description'], 'area' => 'comum',
                 'location' => 'A definir', 'category' => 'outros', 'priority' => 'media', 'occupancy' => 'na',
@@ -276,19 +280,24 @@ class TicketController
             'title' => 'required|string|max:150',
             'description' => 'required|string|max:2000',
             'request_type_id' => 'required|integer|exists:request_types,id',
-            'photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
-            'priority' => ['required', Rule::in(array_keys(Ticket::PRIORITIES))],
+            'photo' => 'nullable|prohibits:photos|image|mimes:jpg,jpeg,png,webp|max:5120',
+            'photos' => $request->routeIs('tickets.store') ? 'nullable|array|list|max:5|prohibits:photo' : 'prohibited',
+            'photos.*' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=10000,max_height=10000',
+            'priority' => ['nullable', Rule::in(array_keys(Ticket::PRIORITIES))],
             'occupancy' => ['required_if:area,suites', 'nullable', Rule::in(['ocupado', 'livre'])],
             'important' => 'nullable|boolean',
             'due_at' => 'nullable|date_format:Y-m-d\TH:i',
-        ]);
+        ], self::PHOTO_MESSAGES);
         $data['occupancy'] = $data['area'] === 'suites' ? $data['occupancy'] : 'na';
+        $data['priority'] ??= 'media';
         $ticket = new Ticket($data);
         $ticket->hotel_location_id = $locationId;
         $ticket->user_id = $request->user()->id;
         $ticket->submission_key = $request->input('submission_key');
         $type = RequestType::query()->findOrFail($data['request_type_id']);
-        $ticket = $opening->create($ticket, $type, $request->file('photo'), OfflineDevice::fromSync($request));
+        $ticket = $opening->create(
+            $ticket, $type, $request->file('photo'), OfflineDevice::fromSync($request), $data['photos'] ?? [], $user
+        );
 
         return $this->created($request, $ticket);
     }
@@ -313,6 +322,12 @@ class TicketController
     {
         $this->ensureVisible($request, $ticket);
         $ticket->load(['assignee', 'events.author', 'requester', 'approver', 'sector', 'requestType']);
+        $ticket->loadExists([
+            'assistantTurns as opened_with_ai' => fn (Builder $turns) => $turns
+                ->where('tool', 'open_ticket')->where('outcome', 'executed'),
+        ]);
+        $ticket->opened_offline = $ticket->events->contains(fn ($event) =>
+            $event->action === 'Chamado aberto' && $event->offline_device !== null);
         $available = $request->user()->managesSector($ticket)
             ? User::query()->employees()->where('active', true)->whereNotIn('role', ['recepcao'])->orderBy('name')->get()
             : collect();
@@ -391,7 +406,7 @@ class TicketController
         try {
             DB::transaction(function () use ($ticket, $user, $data, $request, $details, &$attachmentPath) {
                 $current = Ticket::visibleTo($user)->lockForUpdate()->findOrFail($ticket->id);
-                $before = $current->only(['priority', 'status', 'due_at', 'assignee_id', 'sector_id', 'category', 'complexity', 'triage_required', 'title', 'description']);
+                $before = $current->only(['priority', 'important', 'status', 'due_at', 'assignee_id', 'sector_id', 'category', 'complexity', 'triage_required', 'title', 'description']);
                 $action = $data['action'];
                 abort_if($request->routeIs('api.offline.update') && ($action !== 'anotar' || empty($data['submission_key'])), 403);
                 $permission = match ($action) {
@@ -445,10 +460,11 @@ class TicketController
                         $current->completed_at = $current->approved_at = $current->approved_by = $current->resolved_at = $current->duplicate_of_id = null;
                         break;
                     case 'triagem':
-                        abort_unless($current->triage_required && $user->allows('tickets.priority') &&
+                        abort_unless($current->triage_required && TicketPriority::canManage($user, $current) &&
                             $user->allows('tickets.deadline') && $user->allows('tickets.status') && $user->allows('tickets.edit'), 403);
                         abort_unless($user->allows('tickets.all') || (int) $employee->sector_id === (int) $user->sector_id, 403);
-                        abort_if($current->origin === 'hospede' && !in_array($data['priority'], ['alta', 'critica'], true), 422, 'Pedidos de hóspedes têm prioridade mínima alta.');
+                        abort_if($current->isImportant() && !TicketPriority::isHigh($data['priority']), 422,
+                            'Chamados prioritários têm prioridade mínima Alta.');
                         $current->sector_id = $employee->sector_id;
                         if ($current->requestType && (int) $current->requestType->sector_id !== (int) $employee->sector_id) {
                             $current->request_type_id = null;
@@ -517,7 +533,9 @@ class TicketController
                         $note = 'Referência #'.$reference->id.' · '.$note;
                         break;
                     case 'prioridade':
-                        abort_if($current->origin === 'hospede' && !in_array($data['priority'], ['alta', 'critica'], true), 422, 'Pedidos de hóspedes têm prioridade mínima alta.');
+                        abort_unless(TicketPriority::canManage($user, $current), 403);
+                        abort_if($current->isImportant() && !TicketPriority::isHigh($data['priority']), 422,
+                            'Chamados prioritários têm prioridade mínima Alta.');
                         $note = Ticket::PRIORITIES[$current->priority].' → '.Ticket::PRIORITIES[$data['priority']];
                         $current->priority = $data['priority'];
                         break;

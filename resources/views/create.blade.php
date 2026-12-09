@@ -1,6 +1,7 @@
 @extends('layout')
 @section('title', 'Novo chamado')
 @section('content')
+<link rel="stylesheet" href="{{ asset('assets/ticket-photos.css') }}?v=1">
 <h1 class="h2 mb-3">Novo chamado</h1>
 <div class="d-flex flex-wrap gap-2 mb-3" aria-label="Modo de cadastro">
     <button type="button" class="btn btn-outline-primary" id="mode-ai" aria-pressed="true">Com IA</button>
@@ -46,6 +47,7 @@
             </div>
         @endif
         @foreach(['area' => ['Área', \App\Models\Ticket::AREAS], 'category' => ['Categoria', \App\Models\Ticket::categories()], 'priority' => ['Prioridade', \App\Models\Ticket::PRIORITIES], 'occupancy' => ['Ocupação da suíte', array_intersect_key(\App\Models\Ticket::OCCUPANCY, ['ocupado'=>1, 'livre'=>1])]] as $field => [$label, $options])
+            @continue($field === 'priority' && !\App\Services\TicketPriority::canSet(auth()->user()))
             <div class="col-12 col-md-6" id="wrap-{{ $field }}">
                 <label for="{{ $field }}" class="form-label">{{ $label }}</label>
                 <select class="form-select" id="{{ $field }}" name="{{ $field }}" @if($field !== 'occupancy') required @endif>
@@ -61,8 +63,7 @@
             <input class="form-control" id="location" name="location" value="{{ old('location') }}" placeholder="Suíte 25" maxlength="100" required>
         </div>
         <div class="col-md-6">
-            <label for="title" class="form-label">Serviço solicitado</label>
-            <input class="form-control" id="title" name="title" value="{{ old('title') }}" maxlength="150" required>
+            @include('ticket-attachment-field', ['allowsPhotos' => true, 'titleLabel' => 'Serviço solicitado', 'withSuggestions' => false])
         </div>
         <div class="col-12">
             <label for="description" class="form-label">Descrição</label>
@@ -72,18 +73,17 @@
             <label for="due_at" class="form-label">Prazo (opcional)</label>
             <input class="form-control" id="due_at" name="due_at" type="datetime-local" value="{{ old('due_at') }}">
         </div>
-        <div class="col-md-6">
-            <label class="form-label" for="photo">Foto opcional (até 5 MB)</label>
-            <input class="form-control" id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp">
-        </div>
-        <div class="col-12 form-check ms-3">
-            <input class="form-check-input" type="checkbox" name="important" id="important" value="1" @checked(old('important'))>
-            <label class="form-check-label" for="important">Importante</label>
-        </div>
+        @if(\App\Services\TicketPriority::canSet(auth()->user()))
+            <div class="col-12 form-check ms-3">
+                <input class="form-check-input" type="checkbox" name="important" id="important" value="1" @checked(old('important'))>
+                <label class="form-check-label" for="important">Marcar como prioridade</label>
+            </div>
+        @endif
     </div>
     <button class="btn btn-primary mt-3">Registrar chamado</button>
 </form>
 @endsection
 @section('scripts')
+<script defer src="{{ asset('assets/ticket-photos.js') }}?v=2"></script>
 <script src="{{ asset('assets/chamado.js') }}?v=2" defer></script>
 @endsection
