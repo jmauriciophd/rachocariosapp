@@ -51,7 +51,7 @@
                 @if($ticket->overdue())<span class="badge text-bg-danger">Atrasado</span>@endif
                 @if($ticket->important)<span class="badge text-bg-warning">Importante</span>@endif
             </div>
-            <div><div class="small fw-semibold">{{ $ticket->triage_required ? 'Aguardando triagem' : \App\Models\Ticket::statuses()[$ticket->status] }}</div><div class="small text-secondary">{{ $ticket->assignee?->name ?? 'Sem responsável' }}</div></div>
+            <div><div class="small fw-semibold">{{ $ticket->triage_required ? 'Aguardando triagem' : $statusLabels[$ticket->status] }}</div><div class="small text-secondary">{{ $ticket->assignee?->name ?? 'Sem responsável' }}</div></div>
         </article>
     @empty
         <div class="surface p-4">Nenhum chamado para os filtros selecionados.</div>

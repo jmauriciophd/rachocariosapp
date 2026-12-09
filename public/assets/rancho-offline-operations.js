@@ -3,7 +3,10 @@ window.RanchoOfflineOperations = (() => {
     const tickets = element('offline-tickets');
     const knowledge = element('offline-knowledge');
     const noteForm = element('offline-note');
-    let localData = {};
+    let ticketIndex = [];
+    let knowledgeIndex = [];
+    let renderedTickets = null;
+    let renderedKnowledge = null;
     let onNote;
 
     function text(tag, content) {
@@ -14,13 +17,20 @@ window.RanchoOfflineOperations = (() => {
 
     const normalized = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
+    const sameSelection = (before, after) => before !== null && before.length === after.length
+        && before.every((item, index) => item === after[index]);
+
     function renderTickets() {
         const term = normalized(element('offline-find-ticket').value.trim());
         const protocol = term.match(/^(?:(?:chamado|protocolo)\s+)?#?\s*(\d+)$/);
-        const items = (localData.tickets || []).filter(ticket => protocol
+        const items = ticketIndex.filter(({ticket, keyword}) => protocol
             ? String(ticket.id) === protocol[1]
-            : normalized(ticket.id + ' ' + ticket.title + ' ' + ticket.status).includes(term));
-        tickets.replaceChildren(...items.map(ticket => {
+            : keyword.includes(term));
+        if (sameSelection(renderedTickets, items)) return;
+        renderedTickets = items;
+        tickets.replaceChildren(...items.map(item => {
+            if (item.node) return item.node;
+            const ticket = item.ticket;
             const details = document.createElement('details');
             details.className = 'border rounded p-2';
             details.append(text('summary', '#' + ticket.id + ' · ' + ticket.title),
@@ -37,6 +47,7 @@ window.RanchoOfflineOperations = (() => {
                 button.addEventListener('click', () => openNote(ticket.id));
                 details.append(button);
             }
+            item.node = details;
             return details;
         }));
         if (!items.length) tickets.append(text('p', 'Nenhum chamado no recorte sincronizado.'));
@@ -44,16 +55,35 @@ window.RanchoOfflineOperations = (() => {
 
     function renderKnowledge() {
         const term = normalized(element('offline-find-knowledge').value.trim());
-        const items = (localData.knowledge || []).filter(article =>
-            normalized(article.title + ' ' + article.body).includes(term));
-        knowledge.replaceChildren(...items.map(article => {
+        const items = knowledgeIndex.filter(({keyword}) => keyword.includes(term));
+        if (sameSelection(renderedKnowledge, items)) return;
+        renderedKnowledge = items;
+        knowledge.replaceChildren(...items.map(item => {
+            if (item.node) return item.node;
             const details = document.createElement('details');
             details.className = 'border rounded p-2';
-            details.append(text('summary', article.title), text('pre', article.body));
+            details.append(text('summary', item.article.title), text('pre', item.article.body));
             details.lastChild.className = 'text-wrap mt-2';
+            item.node = details;
             return details;
         }));
         if (!items.length) knowledge.append(text('p', 'Nenhum procedimento no recorte sincronizado.'));
+    }
+
+    function bindSearch(field, render) {
+        let timer;
+        const schedule = event => {
+            if (event.isComposing) return;
+            clearTimeout(timer);
+            timer = setTimeout(render, 120);
+        };
+        field.addEventListener('input', schedule);
+        field.addEventListener('compositionend', schedule);
+        field.addEventListener('rancho:quick-search', () => {
+            clearTimeout(timer);
+            render();
+        });
+        return () => clearTimeout(timer);
     }
 
     function openNote(id, note = '') {
@@ -71,8 +101,8 @@ window.RanchoOfflineOperations = (() => {
         noteForm.hidden = true;
     }
 
-    element('offline-find-ticket').addEventListener('input', renderTickets);
-    element('offline-find-knowledge').addEventListener('input', renderKnowledge);
+    const cancelTicketSearch = bindSearch(element('offline-find-ticket'), renderTickets);
+    const cancelKnowledgeSearch = bindSearch(element('offline-find-knowledge'), renderKnowledge);
     element('offline-note-close').addEventListener('click', closeNote);
     noteForm.addEventListener('submit', event => {
         event.preventDefault();
@@ -81,12 +111,26 @@ window.RanchoOfflineOperations = (() => {
 
     return {
         render(data) {
-            localData = data || {};
+            cancelTicketSearch();
+            cancelKnowledgeSearch();
+            ticketIndex = (data?.tickets || []).map(ticket => ({
+                ticket, keyword: normalized(ticket.id + ' ' + ticket.title + ' ' + ticket.status),
+            }));
+            knowledgeIndex = (data?.knowledge || []).map(article => ({
+                article, keyword: normalized(article.title + ' ' + article.body),
+            }));
+            renderedTickets = null;
+            renderedKnowledge = null;
             renderTickets();
             renderKnowledge();
         },
         clear() {
-            localData = {};
+            cancelTicketSearch();
+            cancelKnowledgeSearch();
+            ticketIndex = [];
+            knowledgeIndex = [];
+            renderedTickets = null;
+            renderedKnowledge = null;
             tickets.replaceChildren();
             knowledge.replaceChildren();
             closeNote();

@@ -19,5 +19,5 @@
     </div>
 </div>
 @once
-<script defer src="{{ asset('assets/ticket-quick-search.js') }}"></script>
+<script defer src="{{ asset('assets/ticket-quick-search.js') }}?v=2"></script>
 @endonce

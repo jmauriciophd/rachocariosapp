@@ -19,6 +19,7 @@ use Illuminate\Validation\ValidationException;
 
 class TicketController
 {
+    private const PDF_TICKET_LIMIT = 300;
     private function validatedFilters(Request $request): array
     {
         $filters = $request->validate([
@@ -51,10 +52,10 @@ class TicketController
             }
         }
         if (isset($filters['from'])) {
-            $query->whereDate('created_at', '>=', $filters['from']);
+            $query->where('created_at', '>=', \Illuminate\Support\Carbon::parse($filters['from'])->startOfDay());
         }
         if (isset($filters['to'])) {
-            $query->whereDate('created_at', '<=', $filters['to']);
+            $query->where('created_at', '<', \Illuminate\Support\Carbon::parse($filters['to'])->addDay()->startOfDay());
         }
         if (isset($filters['closed_from']) || isset($filters['closed_to'])) {
             $query->where('status', 'concluida');
@@ -105,14 +106,18 @@ class TicketController
         if (!$request->anyFilled(['status', 'q', 'closed_from', 'closed_to']) && !$request->boolean('all')) {
             $query->where('status', '!=', 'concluida');
         }
-        $tickets = $query->with(['assignee', 'sector'])
+        $tickets = $query->with(['assignee:id,name', 'sector:id,name'])
             ->orderByRaw("CASE priority WHEN 'critica' THEN 0 WHEN 'alta' THEN 1 WHEN 'media' THEN 2 ELSE 3 END")
             ->orderByRaw("CASE origin WHEN 'hospede' THEN 0 ELSE 1 END")
-            ->oldest()->orderBy('id')->paginate(20)->withQueryString();
+            ->oldest()->orderBy('id')->paginate(20, [
+                'id', 'origin', 'created_at', 'title', 'location', 'occupancy', 'sector_id',
+                'priority', 'status', 'due_at', 'important', 'triage_required', 'assignee_id',
+            ])->withQueryString();
         $visible = Ticket::visibleTo($user)->when($mine, fn ($q) => $q->where('assignee_id', $user->id))->where('status', '!=', 'concluida');
         $counts = $visible->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
 
-        return view('index', compact('tickets', 'counts', 'mine') + $this->filterOptions());
+        return view('index', compact('tickets', 'counts', 'mine')
+            + ['statusLabels' => Ticket::statuses()] + $this->filterOptions());
     }
 
     private function filterOptions(): array
@@ -125,7 +130,9 @@ class TicketController
 
     public function report(Request $request)
     {
-        abort_unless($request->user()->allows($request->routeIs('tickets.pdf') ? 'reports.export' : 'reports.read'), 403);
+        $user = $request->user();
+        $isPdf = $request->routeIs('tickets.pdf');
+        abort_unless($user->allows($isPdf ? 'reports.export' : 'reports.read'), 403);
         $filters = $this->validatedFilters($request);
         $query = $this->filtered($request, $filters);
         $periodStart = $periodEnd = null;
@@ -134,6 +141,21 @@ class TicketController
             $periodStart = $periodEnd->copy()->subDays(29);
             $query->where('created_at', '>=', $periodStart)
                 ->where('created_at', '<', $periodEnd->copy()->addDay());
+        }
+        $tickets = (clone $query)->orderByDesc('id');
+        if ($isPdf) {
+            $reportTickets = (clone $tickets)->limit(self::PDF_TICKET_LIMIT + 1)
+                ->get(['id', 'title', 'status', 'created_at']);
+            if ($reportTickets->count() > self::PDF_TICKET_LIMIT) {
+                $csvFilters = $periodStart
+                    ? ['from' => $periodStart->toDateString(), 'to' => $periodEnd->toDateString()]
+                    : $filters;
+                return response()->view('report-pdf-limit', [
+                    'limit' => self::PDF_TICKET_LIMIT,
+                    'reportUrl' => $user->allows('reports.read') ? route('tickets.report', $filters) : null,
+                    'csvUrl' => $user->allows('tickets.all') ? route('tickets.export', $csvFilters) : null,
+                ], 422);
+            }
         }
         $counts = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
         $overdue = (clone $query)->where('status', '!=', 'concluida')->where('due_at', '<', now())->count();
@@ -144,10 +166,8 @@ class TicketController
             ->where('minutes', '>', 0)
             ->selectRaw('users.name, SUM(minutes) AS total')
             ->groupBy('users.id', 'users.name')->orderBy('users.name')->get();
-        $tickets = (clone $query)->orderByDesc('id');
-        if ($request->routeIs('tickets.pdf')) {
+        if ($isPdf) {
             $pdf = new \Dompdf\Dompdf(['isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans']);
-            $reportTickets = $tickets->get(['id', 'title', 'status', 'created_at']);
             $pdf->loadHtml(view('report-pdf', compact('counts', 'overdue', 'hours', 'reportTickets', 'periodStart', 'periodEnd'))->render(), 'UTF-8');
             $pdf->setPaper('A4');
             $pdf->render();
@@ -170,7 +190,8 @@ class TicketController
             $cell = fn (?string $value) => preg_match('/^[\s]*[=+@-]|^[\t\r\n]/', $value ?? '') ? "'".$value : $value;
             fputcsv($out, ['Protocolo', 'Título', 'Status', 'Prioridade', 'Responsável', 'Abertura'], ';', '"', '');
             $labels = Ticket::statuses();
-            foreach ($query->with('assignee')->lazyById() as $ticket) {
+            foreach ($query->select(['id', 'title', 'status', 'priority', 'assignee_id', 'created_at'])
+                ->with('assignee:id,name')->lazyById() as $ticket) {
                 fputcsv($out, [$ticket->id, $cell($ticket->title), $labels[$ticket->status],
                     Ticket::PRIORITIES[$ticket->priority], $cell($ticket->assignee?->name),
                     $ticket->created_at->format('d/m/Y H:i')], ';', '"', '');

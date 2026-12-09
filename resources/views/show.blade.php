@@ -52,7 +52,7 @@
         <dt class="col-sm-4">Tempo trabalhado</dt><dd class="col-sm-8">{{ intdiv($minutes, 60) }} h {{ $minutes % 60 }} min</dd>
     </dl>
     @if($ticket->description)<p class="notes mb-0">{{ $ticket->description }}</p>@endif
-    @if($ticket->photo_path)<img class="ticket-photo mt-3" src="{{ route('tickets.photo', $ticket) }}" alt="Foto anexada ao chamado" loading="lazy">@endif
+    @if($ticket->photo_path)<img class="ticket-photo mt-3" src="{{ route('tickets.photo', $ticket) }}" alt="Foto anexada ao chamado" loading="lazy" decoding="async">@endif
 </div>
 @if(!$finished && !$ticket->triage_required)
 

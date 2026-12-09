@@ -3,6 +3,12 @@
 const dialog = document.getElementById('ticket-dialog');
 if (dialog?.showModal) {
     const frame = dialog.querySelector('iframe');
+    const loading = dialog.querySelector('[data-ticket-dialog-loading]');
+    const setLoading = active => {
+        loading.hidden = !active;
+        frame.setAttribute('aria-busy', String(active));
+        frame.inert = active;
+    };
     let opener;
     let updated;
     let requestedUrl;
@@ -16,6 +22,7 @@ if (dialog?.showModal) {
             return;
         }
         if (body.hasAttribute('data-ticket-updated')) updated = true;
+        setLoading(false);
     });
     document.addEventListener('click', (event) => {
         const link = event.target.closest('a[data-ticket-dialog]');
@@ -27,12 +34,14 @@ if (dialog?.showModal) {
         updated = false;
         requestedUrl = url.href;
         url.searchParams.set('modal', '1');
-        frame.src = url.href;
+        setLoading(true);
         dialog.showModal();
+        frame.src = url.href;
     });
     dialog.addEventListener('close', () => {
         requestedUrl = undefined;
         frame.removeAttribute('src');
+        setLoading(false);
         if (updated) location.reload();
         else opener?.focus();
     });

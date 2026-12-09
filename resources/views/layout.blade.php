@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="{{ asset('assets/painel-rancho.css') }}?v={{ filemtime(public_path('assets/painel-rancho.css')) }}">
     @auth
         @if(auth()->user()->isAdmin())
-            <script defer src="{{ asset('assets/alertas-rancho.js') }}"></script>
+            <script defer src="{{ asset('assets/alertas-rancho.js') }}?v=2"></script>
         @endif
     @endauth
 <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}?v=marca-completa">
@@ -72,11 +72,21 @@
         <script defer src="{{ asset('assets/rancho-connection.js') }}"
             data-probe="{{ route('rancho.sync') }}" data-offline="{{ route('mobile.create') }}"></script>
         <script defer src="{{ asset('assets/rancho-queue.js') }}"></script>
-        <dialog id="ticket-dialog" class="ticket-dialog" aria-labelledby="ticket-dialog-label">
-            <header><strong id="ticket-dialog-label">Detalhes do chamado</strong><form method="dialog"><button class="btn btn-outline-primary" aria-label="Fechar detalhes">Fechar</button></form></header>
-            <iframe title="Detalhes do chamado"></iframe>
-        </dialog>
-        <script defer src="{{ asset('assets/ticket-dialog.js') }}"></script>
+        @if(auth()->user()->isAdmin() || request()->routeIs('tickets.index', 'tickets.mine', 'tickets.all', 'admin.dashboard'))
+            <dialog id="ticket-dialog" class="ticket-dialog" aria-labelledby="ticket-dialog-label">
+                <header><strong id="ticket-dialog-label">Detalhes do chamado</strong><form method="dialog"><button class="btn btn-outline-primary" aria-label="Fechar detalhes">Fechar</button></form></header>
+                <div class="ticket-dialog-content">
+                    <iframe title="Detalhes do chamado" aria-busy="false"></iframe>
+                    <div class="ticket-dialog-loading" data-ticket-dialog-loading role="status" hidden>
+                        <p>Carregando detalhes do chamado…</p>
+                        <div class="ticket-dialog-skeleton" aria-hidden="true"></div>
+                        <div class="ticket-dialog-skeleton" aria-hidden="true"></div>
+                        <div class="ticket-dialog-skeleton" aria-hidden="true"></div>
+                    </div>
+                </div>
+            </dialog>
+            <script defer src="{{ asset('assets/ticket-dialog.js') }}?v=2"></script>
+        @endif
         <main class="main-panel">
             @if(request()->routeIs('admin.dashboard'))
                 @include('operations-bar')

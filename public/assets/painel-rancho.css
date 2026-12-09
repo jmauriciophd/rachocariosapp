@@ -70,3 +70,19 @@
 .queue-notice p:empty { display: none; }
 
 .queue-notice button { background: white; margin-top: 5px; }
+
+.ticket-dialog-content { position: relative; }
+.ticket-dialog-loading {
+    position: absolute; inset: 0; overflow: auto; padding: clamp(18px, 4vw, 32px);
+    color: #204b42; background: #f8f7ef; font-weight: 600;
+}
+.ticket-dialog-loading[hidden] { display: none; }
+.ticket-dialog-skeleton {
+    height: 16px; width: min(30rem, 90%); margin: 16px 0; border-radius: 8px;
+    background: linear-gradient(90deg, #e0e8e1 25%, #f0f3ed 50%, #e0e8e1 75%);
+    background-size: 200% 100%; animation: ticket-dialog-loading 1.3s linear infinite;
+}
+.ticket-dialog-skeleton:nth-child(3) { width: min(24rem, 76%); }
+.ticket-dialog-skeleton:nth-child(4) { width: min(18rem, 62%); }
+@keyframes ticket-dialog-loading { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .ticket-dialog-skeleton { animation: none; } }
