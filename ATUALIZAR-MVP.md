@@ -115,6 +115,13 @@ O aviso contém protocolo, local, prioridade e link para o painel. O banco mant�
 - Quando a rede voltar, o sistema envia os registros guardados neste aparelho. A lista de pendências foi mantida; os chamados e procedimentos continuam disponíveis no sistema conectado. Rascunhos já guardados continuam na fila.
 - O ajuste não cria migração. Ao atualizar o servidor, feche todas as janelas do aplicativo e reabra com conexão para receber a nova tela; não limpe os dados do app, pois isso removeria rascunhos locais.
 
+### Testar a retomada automática
+
+- Em um ambiente de teste, entre no app e confirme que o acesso off-line está preparado. Deixe o Wi-Fi ligado e pare apenas o MySQL do ambiente de teste.
+- Em **Chamados Off-line**, registre um chamado. Ligue o MySQL novamente com o app aberto. Aguarde o envio e a mensagem **Dados sincronizados com o servidor** no sistema online. Confirme que foi criado um único chamado.
+- Se houver algo sendo preenchido ou um envio a revisar, o app mantém a tela aberta para preservar o trabalho. Se o login web tiver vencido, o sistema pede a autenticação normal.
+- Depois de atualizar o servidor, feche todas as janelas do Rancho e reabra o app conectado para receber a atualização. Não limpe o armazenamento do navegador com chamados pendentes.
+
 ## Guia de primeiro acesso pelo celular
 
 - No primeiro acesso autenticado em tela móvel, o guia aparece conforme as permissões da conta. É possível fechar e reabrir pelo botão **Guia do primeiro acesso**. O app de **Chamados Off-line** também tem uma orientação própria. Não há migração nova nesta atualização.

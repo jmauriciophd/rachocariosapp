@@ -71,7 +71,7 @@
         <script defer src="{{ asset('assets/rancho-offline-prepare.js') }}"
             data-endpoint="{{ route('rancho.offline.prepare') }}" data-account="{{ auth()->id() }}"
             data-csrf="{{ csrf_token() }}"></script>
-        <script defer src="{{ asset('assets/rancho-connection.js') }}"
+        <script defer src="{{ asset('assets/rancho-connection.js') }}?v=2"
             data-probe="{{ route('rancho.sync') }}" data-offline="{{ route('mobile.create') }}"></script>
         <script defer src="{{ asset('assets/rancho-queue.js') }}"></script>
         @if(auth()->user()->isAdmin() || request()->routeIs('tickets.index', 'tickets.mine', 'tickets.all', 'admin.dashboard'))
@@ -95,6 +95,7 @@
                 @include('operations-bar')
             @endif
             @include('feedback')
+            <p class="alert alert-success" role="status" data-rancho-sync-confirmed hidden>Dados sincronizados com o servidor.</p>
             <p class="alert alert-warning" role="status" data-rancho-connection-notice hidden>
                 <span data-rancho-connection-message></span>
             </p>

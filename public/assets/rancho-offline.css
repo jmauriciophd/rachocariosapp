@@ -9,19 +9,30 @@
 body { margin: 0; background: var(--rancho-offline-paper); color: var(--rancho-offline-ink); font-family: system-ui, sans-serif; }
 .rancho-offline-shell { width: 100%; max-width: 48rem; box-sizing: border-box; margin: auto; padding: clamp(.75rem, 4vw, 1.5rem); }
 .rancho-offline-hero {
-    display: flex; align-items: center; gap: clamp(.8rem, 4vw, 1.6rem);
+    display: flex; align-items: center; gap: clamp(.45rem, 2vw, 1.6rem);
     padding: clamp(.85rem, 4vw, 1.5rem); margin-bottom: 1rem;
     background: linear-gradient(115deg, #163b34, var(--rancho-offline-forest));
     border-bottom: .25rem solid #c7a96c; border-radius: 1.15rem; color: white;
 }
-.rancho-offline-brand { display: block; width: clamp(4rem, 22vw, 7rem); height: auto; border-radius: .65rem; }
+.rancho-offline-brand { display: block; width: clamp(3rem, 15vw, 7rem); flex-shrink: 0; height: auto; border-radius: .65rem; }
 .rancho-offline-hero h1 { margin: 0; font-size: clamp(1.3rem, 5vw, 2rem); line-height: 1.1; }
 .rancho-offline-kicker { display: block; margin: 0 0 .25rem; font-size: .77rem; font-weight: 650; letter-spacing: .04em; }
 .rancho-offline-hero .rancho-offline-kicker { color: #e2ece5; }
-.rancho-offline-health, .rancho-offline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
-#offline-connectivity, #offline-sync { display: inline-block; padding: .48rem .65rem; border-radius: 1rem; font-weight: 650; font-size: .82rem; }
+.rancho-offline-heading { min-width: 0; flex: 1 1 auto; }
+.rancho-offline-health {
+    display: flex; flex: 0 1 auto; justify-content: flex-end; flex-wrap: wrap;
+    gap: .3rem; max-width: 40%; text-align: right; margin-inline-start: auto;
+}
+.rancho-offline-install { margin-top: .75rem; }
+.rancho-offline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+#offline-connectivity, #offline-sync { display: inline-block; padding: .48rem .65rem; border-radius: 1rem; font-weight: 650; font-size: clamp(.67rem, 2.3vw, .82rem); white-space: normal; }
 #offline-connectivity.text-bg-secondary, #offline-connectivity.text-bg-warning { background: #f9e6bb !important; color: #62400e !important; }
 #offline-connectivity.text-bg-success, #offline-sync.text-bg-success { background: #d9eddf !important; color: #204b35 !important; }
+#offline-sync.text-bg-warning { background: #f9e6bb !important; color: #62400e !important; }
+@media (max-width: 35rem) {
+    .rancho-offline-health { flex-direction: column; align-items: flex-end; }
+    #offline-connectivity, #offline-sync { padding: .3rem .45rem; }
+}
 #offline-sync { background: #e8eee9; color: #1c443b; }
 #cadastro, #acesso, #bloqueio {
     background: white; border: 1px solid var(--rancho-offline-line);

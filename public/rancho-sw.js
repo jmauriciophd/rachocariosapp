@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = 'rancho-offline:' + scope + ':';
-const cacheName = cachePrefix + '14';
+const cacheName = cachePrefix + '15';
 const shell = new URL('offline-app.html', scope).href;
 const requiredAssets = [
     shell,
@@ -27,7 +27,7 @@ const offlineRoutes = ['login', 'cadastro', 'offline-app.html'].map(path => new 
 self.addEventListener('install', event => {
     event.waitUntil((async () => {
         const cache = await caches.open(cacheName);
-        await cache.addAll(requiredAssets);
+        await cache.addAll(requiredAssets.map(url => new Request(url, {cache: 'reload'})));
         await Promise.allSettled(optionalAssets.map(url => cache.add(url)));
     })());
 });

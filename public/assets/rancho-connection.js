@@ -1,5 +1,15 @@
 (() => {
     const settings = document.currentScript.dataset;
+    const synced = document.querySelector('[data-rancho-sync-confirmed]');
+    const account = document.querySelector('[data-rancho-queue]')?.dataset.account;
+    const storageKey = window.RanchoOfflineStorage?.storageKey;
+    if (synced && account && storageKey) {
+        const key = storageKey + ':synced-account';
+        try {
+            if (sessionStorage.getItem(key) === account) synced.hidden = false;
+            sessionStorage.removeItem(key);
+        } catch {}
+    }
     if (!window.isSecureContext || !navigator.serviceWorker ||
         !(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)) return;
 
