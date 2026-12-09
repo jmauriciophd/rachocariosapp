@@ -64,6 +64,7 @@
 .ticket-dialog { width: min(900px, 96vw); max-height: 92dvh; border: 1px solid #dbe4dc; border-radius: 16px; padding: 0; }
 .ticket-dialog::backdrop { background: #172a27a6; }
 .ticket-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: #fff; }
+.ticket-dialog[data-ticket-frame-ready] > header { display: none; }
 .ticket-dialog iframe { display: block; width: 100%; height: min(72dvh, 730px); border: 0; background: #f8f7ef; }
 .queue-notice { position: fixed; bottom: 85px; right: 12px; z-index: 20; max-width: min(350px, 90vw); }
 .queue-notice p { background: #204b42; color: white; margin: 0; padding: 8px 12px; border-radius: 8px; }

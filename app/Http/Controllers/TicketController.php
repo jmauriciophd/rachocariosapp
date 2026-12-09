@@ -335,7 +335,19 @@ class TicketController
             ? Sector::query()->whereIn('id', $available->pluck('sector_id')->filter()->unique())->pluck('name', 'id')
             : collect();
 
-        return view('show', compact('ticket', 'available', 'assigneeSectors'));
+        $user = $request->user();
+        $duplicateCandidates = $user->allows('tickets.close') && $user->managesSector($ticket) && $ticket->status !== 'concluida'
+            ? Ticket::visibleTo($user)->whereKeyNot($ticket->id)->where('status', '!=', 'concluida')
+                ->whereNull('duplicate_of_id')->latest('id')->limit(50)->get(['id', 'title'])
+            : collect();
+        $canViewDuplicate = $ticket->duplicate_of_id !== null
+            && Ticket::visibleTo($user)->whereKey($ticket->duplicate_of_id)->exists();
+        $detailSectors = $user->isAdmin() && $user->allows('tickets.edit') && $user->managesSector($ticket)
+            ? Sector::query()->orderBy('name')->get(['id', 'name'])
+            : collect();
+
+        return view('show', compact('ticket', 'available', 'assigneeSectors', 'duplicateCandidates',
+            'canViewDuplicate', 'detailSectors'));
     }
 
     public function photo(Request $request, Ticket $ticket, int $number = 1)
@@ -365,14 +377,13 @@ class TicketController
 
     public function archive(Request $request, Ticket $ticket)
     {
+        $this->ensureVisible($request, $ticket);
         abort_unless($request->user()->allows('tickets.delete') && $request->user()->managesSector($ticket), 403);
-        DB::transaction(function () use ($request, $ticket) {
-            $locked = Ticket::query()->lockForUpdate()->findOrFail($ticket->id);
-            abort_unless($request->user()->managesSector($locked), 403);
-            Operations::audit($request->user(), 'ticket.archive', $locked->id);
-            $locked->delete();
-        });
-        return redirect()->route('tickets.index')->with('success', 'Chamado arquivado.');
+
+        // Old clients may still submit this route; never hide or delete the ticket.
+        return redirect()->route('tickets.show', $request->boolean('modal')
+            ? ['ticket' => $ticket, 'modal' => 1] : ['ticket' => $ticket])
+            ->with('success', 'O chamado continua disponível. Use Fechar chamado para concluir o atendimento.');
     }
 
     public function update(Request $request, Ticket $ticket)
@@ -384,15 +395,19 @@ class TicketController
             : ['ticket' => $ticket]);
         try {
             $data = $request->validate([
-                'action' => 'required|in:assumir,iniciar,aguardar,resolver,anotar,prazo,prioridade,atribuir,aprovar,devolver,duplicidade,triagem,reabrir,editar',
+                'action' => 'required|in:assumir,iniciar,aguardar,resolver,anotar,prazo,prioridade,atribuir,aprovar,devolver,duplicidade,triagem,reabrir,editar,editar_detalhes,fechar',
                 'note' => 'required_if:action,aguardar,resolver,anotar,devolver,duplicidade,reabrir|nullable|string|max:2000',
                 'minutes' => 'nullable|integer|min:0|max:10080',
                 'due_at' => 'required_if:action,prazo|nullable|date_format:Y-m-d\TH:i',
-                'priority' => 'required_if:action,prioridade,triagem|nullable|in:alta,media,baixa,critica',
+                'priority' => ['required_if:action,prioridade,triagem', 'nullable',
+                    Rule::in($request->input('action') === 'prioridade'
+                        ? [...array_keys(Ticket::PRIORITIES), 'importante'] : array_keys(Ticket::PRIORITIES))],
                 'assignee_id' => 'required_if:action,atribuir,triagem|nullable|integer',
-                'duplicate_of_id' => 'required_if:action,duplicidade|nullable|integer|exists:tickets,id',
-                'title' => 'required_if:action,editar|nullable|string|max:150',
-                'description' => 'required_if:action,editar|nullable|string|max:2000',
+                'duplicate_of_id' => 'required_if:action,duplicidade|nullable|integer|min:1',
+                'title' => 'required_if:action,editar,editar_detalhes|nullable|string|max:150',
+                'description' => 'required_if:action,editar,editar_detalhes|nullable|string|max:2000',
+                'location' => 'required_if:action,editar_detalhes|nullable|string|max:100',
+                'sector_id' => ['nullable', 'integer', 'exists:sectors,id'],
                 'initial_status' => 'required_if:action,triagem|nullable|in:aguardando,andamento',
                 'submission_key' => 'nullable|uuid',
                 'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
@@ -405,14 +420,26 @@ class TicketController
         $attachmentPath = null;
         try {
             DB::transaction(function () use ($ticket, $user, $data, $request, $details, &$attachmentPath) {
-                $current = Ticket::visibleTo($user)->lockForUpdate()->findOrFail($ticket->id);
-                $before = $current->only(['priority', 'important', 'status', 'due_at', 'assignee_id', 'sector_id', 'category', 'complexity', 'triage_required', 'title', 'description']);
                 $action = $data['action'];
+                $reference = null;
+                if ($action === 'duplicidade') {
+                    // Lock both in a single deterministic order so simultaneous A→B and B→A never form a cycle.
+                    $locked = Ticket::visibleTo($user)->whereKey([$ticket->id, $data['duplicate_of_id']])
+                        ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                    $current = $locked->get($ticket->id);
+                    abort_unless($current, 404);
+                    $reference = $locked->get((int) $data['duplicate_of_id']);
+                } else {
+                    $current = Ticket::visibleTo($user)->lockForUpdate()->findOrFail($ticket->id);
+                }
+                $before = $current->only(['priority', 'important', 'status', 'due_at', 'assignee_id', 'sector_id',
+                    'category', 'complexity', 'triage_required', 'title', 'description', 'location', 'completed_at',
+                    'approved_by', 'approved_at', 'resolved_at', 'duplicate_of_id', 'request_type_id']);
                 abort_if($request->routeIs('api.offline.update') && ($action !== 'anotar' || empty($data['submission_key'])), 403);
                 $permission = match ($action) {
                     'prazo' => 'tickets.deadline', 'prioridade' => 'tickets.priority',
                     'atribuir', 'triagem' => 'tickets.assign',
-                    'aprovar', 'duplicidade' => 'tickets.close', 'devolver' => 'tickets.status',
+                    'aprovar', 'duplicidade', 'fechar' => 'tickets.close', 'devolver' => 'tickets.status',
                     'reabrir' => 'tickets.reopen', default => 'tickets.edit',
                 };
                 abort_unless($user->allows($permission), 403);
@@ -421,9 +448,8 @@ class TicketController
                     abort_if($current->assignee_id || $current->status !== 'aguardando', 409, 'A tarefa já foi atribuída ou mudou de etapa.');
                 } elseif ($permission !== 'tickets.edit') {
                     abort_unless($user->managesSector($current), 403);
-                } elseif ($action === 'editar') {
-                    abort_unless($user->managesSector($current) || (int) $current->assignee_id === $user->id ||
-                        ($current->triage_required && (int) $current->user_id === $user->id && $user->role === 'recepcao'), 403);
+                } elseif (in_array($action, ['editar', 'editar_detalhes'], true)) {
+                    abort_unless($user->isAdmin() && $user->managesSector($current), 403);
                 } else {
                     abort_unless((int) $current->assignee_id === (int) $user->id, 403);
                 }
@@ -431,7 +457,9 @@ class TicketController
                     return;
                 }
                 abort_if($current->status === 'concluida' && $action !== 'reabrir', 409, 'O chamado já foi encerrado.');
-                abort_if($current->triage_required && !in_array($action, ['triagem', 'editar'], true), 409, 'Conclua a triagem antes de executar o chamado.');
+                abort_if($current->triage_required && !in_array($action,
+                    ['triagem', 'atribuir', 'prioridade', 'prazo', 'editar', 'editar_detalhes', 'fechar', 'duplicidade', 'reabrir'], true),
+                    409, 'Conclua a triagem antes de executar o chamado.');
 
                 $employee = null;
                 if (in_array($action, ['triagem', 'atribuir'], true)) {
@@ -453,6 +481,36 @@ class TicketController
                 switch ($action) {
                     case 'editar':
                         $current->fill(['title' => $data['title'], 'description' => $data['description']]);
+                        break;
+                    case 'editar_detalhes':
+                        $current->fill(['title' => $data['title'], 'description' => $data['description'], 'location' => $data['location']]);
+                        if (array_key_exists('sector_id', $data) && (int) $data['sector_id'] !== (int) $current->sector_id) {
+                            abort_unless($user->allows('tickets.assign') && $user->allows('tickets.all'), 403);
+                            if ($data['sector_id'] === null) {
+                                throw ValidationException::withMessages([
+                                    'sector_id' => 'Selecione o setor responsável.',
+                                ])->redirectTo($details);
+                            }
+                            $assigned = $current->assignee_id
+                                ? User::query()->lockForUpdate()->find($current->assignee_id)
+                                : null;
+                            if ($assigned && (int) $assigned->sector_id !== (int) $data['sector_id']) {
+                                throw ValidationException::withMessages([
+                                    'sector_id' => 'O responsável atual pertence a outro setor. Ajuste o setor desse cadastro antes de mover o chamado.',
+                                ])->redirectTo($details);
+                            }
+                            $current->sector_id = $data['sector_id'];
+                            if ($current->requestType && (int) $current->requestType->sector_id !== (int) $current->sector_id) {
+                                $current->request_type_id = null;
+                            }
+                        }
+                        if (array_key_exists('due_at', $data) && $data['due_at'] !== $current->due_at?->format('Y-m-d\TH:i')) {
+                            abort_unless(TicketPriority::canManageDeadline($user, $current), 403);
+                            $current->due_at = $data['due_at'];
+                        }
+                        if (!$current->isDirty()) {
+                            return;
+                        }
                         break;
                     case 'reabrir':
                         abort_unless($current->status === 'concluida', 409);
@@ -488,6 +546,16 @@ class TicketController
                                 'assignee_id' => 'Selecione um colaborador do setor deste chamado.',
                             ])->redirectTo($details);
                         }
+                        if ($current->triage_required) {
+                            $hours = Operations::rules('sla')[$current->priority] ?? null;
+                            if (!$current->due_at && !$hours) {
+                                throw ValidationException::withMessages([
+                                    'assignee_id' => 'Defina um prazo ou configure o SLA antes de atribuir.',
+                                ])->redirectTo($details);
+                            }
+                            $current->due_at ??= now()->addHours((int) $hours);
+                            $current->triage_required = false;
+                        }
                         $note = ($current->assignee?->name ?? 'Sem responsável').' → '.$employee->name;
                         $current->assignee_id = $employee->id;
                         $current->claimed_at = now();
@@ -522,24 +590,40 @@ class TicketController
                         $current->status = 'andamento';
                         $current->resolved_at = null;
                         break;
+                    case 'fechar':
+                        abort_unless(in_array($current->status, ['aguardando', 'andamento', 'resolvida'], true), 409);
+                        $current->status = 'concluida';
+                        $current->completed_at = now();
+                        break;
                     case 'duplicidade':
-                        $referenceId = (int) $data['duplicate_of_id'];
-                        abort_if($referenceId === $current->id, 422, 'Informe o protocolo de outro chamado.');
-                        $reference = Ticket::visibleTo($user)->lockForUpdate()->findOrFail($referenceId);
-                        abort_if($reference->status === 'concluida', 422, 'O chamado de referência precisa estar aberto.');
+                        if (!$reference || $reference->id === $current->id || $reference->status === 'concluida' || $reference->duplicate_of_id !== null) {
+                            throw ValidationException::withMessages([
+                                'duplicate_of_id' => 'Selecione outro chamado aberto, disponível e que não seja uma duplicidade.',
+                            ])->redirectTo($details);
+                        }
                         $current->status = 'concluida';
                         $current->duplicate_of_id = $reference->id;
                         $current->completed_at = now();
                         $note = 'Referência #'.$reference->id.' · '.$note;
                         break;
                     case 'prioridade':
-                        abort_unless(TicketPriority::canManage($user, $current), 403);
-                        abort_if($current->isImportant() && !TicketPriority::isHigh($data['priority']), 422,
-                            'Chamados prioritários têm prioridade mínima Alta.');
-                        $note = Ticket::PRIORITIES[$current->priority].' → '.Ticket::PRIORITIES[$data['priority']];
-                        $current->priority = $data['priority'];
+                        abort_unless(TicketPriority::canManageDetail($user, $current), 403);
+                        $chosen = $data['priority'];
+                        $guest = $current->origin === 'hospede';
+                        abort_if($guest && $chosen !== 'importante' && !TicketPriority::isHigh($chosen), 422,
+                            'Chamados de hóspedes têm prioridade mínima Alta.');
+                        $current->important = $guest || $chosen === 'importante';
+                        $current->priority = $chosen === 'importante' ? TicketPriority::elevated($current->priority) : $chosen;
+                        if (!$current->isDirty(['priority', 'important'])) {
+                            return;
+                        }
+                        $note = Ticket::PRIORITIES[$before['priority']].' → '.Ticket::PRIORITIES[$current->priority];
+                        if ((bool) $before['important'] !== (bool) $current->important) {
+                            $note .= $current->important ? ' · Marcado como importante' : ' · Marcação de importante removida';
+                        }
                         break;
                     case 'prazo':
+                        abort_unless(TicketPriority::canManageDeadline($user, $current), 403);
                         $current->due_at = $data['due_at'];
                         $note = $current->due_at->format('d/m/Y H:i');
                         break;
@@ -553,7 +637,8 @@ class TicketController
                     'aguardar' => 'Colocado em espera', 'resolver' => 'Resolução informada', 'anotar' => 'Atualização registrada',
                     'aprovar' => 'Conclusão aprovada', 'devolver' => 'Devolvido para correção', 'duplicidade' => 'Encerrado por duplicidade',
                     'prioridade' => 'Prioridade alterada', 'prazo' => 'Prazo alterado',
-                    'triagem' => 'Triagem concluída e responsável definido', 'reabrir' => 'Chamado reaberto', 'editar' => 'Chamado editado',
+                    'triagem' => 'Triagem concluída e responsável definido', 'reabrir' => 'Chamado reaberto',
+                    'editar' => 'Chamado editado', 'editar_detalhes' => 'Detalhes do chamado editados', 'fechar' => 'Chamado encerrado',
                 ];
                 $current->save();
                 if ($request->hasFile('attachment')) {

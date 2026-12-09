@@ -17,6 +17,16 @@ final class TicketPriority
         return self::canSet($user) && $user->managesSector($ticket);
     }
 
+    public static function canManageDetail(User $user, Ticket $ticket): bool
+    {
+        return $user->isAdmin() && self::canManage($user, $ticket);
+    }
+
+    public static function canManageDeadline(User $user, Ticket $ticket): bool
+    {
+        return $user->isAdmin() && $user->allows('tickets.deadline') && $user->managesSector($ticket);
+    }
+
     public static function isHigh(string $priority): bool
     {
         return in_array($priority, ['alta', 'critica'], true);

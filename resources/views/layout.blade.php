@@ -90,7 +90,7 @@
                     </div>
                 </div>
             </dialog>
-            <script defer src="{{ asset('assets/ticket-dialog.js') }}?v=2"></script>
+            <script defer src="{{ asset('assets/ticket-dialog.js') }}?v=3"></script>
         @endif
         <main class="main-panel">
             @include('mobile-guide')

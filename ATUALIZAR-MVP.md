@@ -165,3 +165,9 @@ Novos cadastros recebem um apelido curto baseado no nome real. Por exemplo, Joã
 - Administradores/gestores e chefes de setor com permissão para prioridade podem marcar um chamado de seu escopo como Importante. A marcação eleva para Alta (ou mantém Crítica). Desmarcar não reduz o nível atual. Pedidos de hóspedes permanecem importantes. O histórico registra a mudança e o responsável.
 - Os selos de origem aparecem quando há registro de abertura pelo Atendente IA ou de sincronização off-line. Consultar ou anotar em um chamado existente não muda sua origem.
 - No formulário web ou no PWA conectado, o clipe ao lado do título abre Câmera ou Galeria. Também é possível arrastar fotos no computador. São até cinco JPEG, PNG ou WebP, de até 5 MB cada, nos perfis que já têm acesso a fotos. O modo Chamados Off-line continua com o fluxo simples de uma foto; abrir o seletor ou tirar a foto não envia nada até registrar.
+
+## Detalhes e encerramento de chamados
+
+- **Fechar** no cabeçalho só fecha a janela de detalhes. **Fechar chamado** muda o status para Concluído e registra a data no histórico. Chamados concluídos saem da fila padrão e continuam disponíveis no filtro de status e em Relatórios; não são excluídos. Não há botão separado para arquivar.
+- Para encerrar por duplicidade, selecione na lista ou digite o protocolo de outro chamado aberto ao qual você tenha acesso, e registre a justificativa.
+- As ações de edição, prioridade e prazo respeitam o perfil e as permissões do gestor/administrador. A atribuição em chamado pendente de triagem exige prazo definido ou SLA configurado para sua prioridade.

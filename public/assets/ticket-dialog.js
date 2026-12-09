@@ -6,6 +6,7 @@ if (dialog?.showModal) {
     const loading = dialog.querySelector('[data-ticket-dialog-loading]');
     const setLoading = active => {
         loading.hidden = !active;
+        dialog.toggleAttribute('data-ticket-frame-ready', dialog.open && !active);
         frame.setAttribute('aria-busy', String(active));
         frame.inert = active;
     };
@@ -40,6 +41,7 @@ if (dialog?.showModal) {
     });
     dialog.addEventListener('close', () => {
         requestedUrl = undefined;
+        dialog.removeAttribute('data-ticket-frame-ready');
         frame.removeAttribute('src');
         setLoading(false);
         if (updated) location.reload();
