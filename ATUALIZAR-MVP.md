@@ -92,3 +92,10 @@ O aviso contém protocolo, local, prioridade e link para o painel. O banco mant�
 6. Encerre outro chamado por duplicidade, com motivo e referência a um protocolo aberto. Filtre por **Concluído** e confira a referência.
 7. No formulário do hóspede, interrompa a conexão durante um envio e confira que o texto permanece na tela. No mesmo formulário, repita o envio e confirme que é emitido apenas um protocolo.
 8. Volte à fila em outro dia e confirme que os chamados pendentes continuam aparecendo. Teste os filtros e os relatórios.
+
+## Fotos na abertura manual
+
+1. Atualize a aplicação e execute `php artisan migrate` no ambiente de homologação. A migração mantém a foto antiga e acrescenta as demais à abertura manual. Inclua o armazenamento privado da aplicação nos backups.
+2. Confira no PHP que atende ao Apache, não só no PHP de terminal: `upload_max_filesize = 5M` ou mais, `post_max_size = 32M` ou mais e `max_file_uploads = 5` ou mais. Reinicie o Apache depois de alterar o `php.ini`. Se houver proxy, verifique também o limite do corpo da requisição.
+3. Em **Novo chamado → Manual**, perfis que já podem anexar fotos encontram **Anexar fotos**, com câmera e galeria nos navegadores compatíveis. É possível conferir e remover fotos antes de registrar, até cinco por chamado, JPEG, PNG ou WebP de até 5 MB cada. O servidor confere os arquivos e só libera a visualização a perfis com acesso ao chamado. A abertura da Recepção mantém a regra sem fotos.
+4. Para homologar, teste no celular uma foto recém-tirada, mais duas da galeria, a remoção pela prévia e o registro. Confira as imagens no detalhe com uma conta autorizada. O envio múltiplo é do cadastro online; não use o modo offline como fila de fotos.

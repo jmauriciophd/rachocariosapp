@@ -13,22 +13,29 @@ use Throwable;
 
 class TicketOpening
 {
-    public function create(Ticket $ticket, ?RequestType $type, ?UploadedFile $photo, ?string $offlineDevice = null): Ticket
+    public function create(Ticket $ticket, ?RequestType $type, ?UploadedFile $photo, ?string $offlineDevice = null, array $additionalPhotos = []): Ticket
     {
-        $path = null;
+        $paths = [];
         try {
-            return DB::transaction(function () use ($ticket, $type, $photo, $offlineDevice, &$path) {
+            return DB::transaction(function () use ($ticket, $type, $photo, $offlineDevice, $additionalPhotos, &$paths) {
                 if ($type) {
                     $ticket->sector_id = $type->sector_id;
                     $ticket->request_type_id = $type->id;
                 }
                 $ticket->status = 'aguardando';
-                if ($photo) {
-                    $path = $photo->store('chamados', 'local');
+                $photos = $photo ? [$photo, ...$additionalPhotos] : $additionalPhotos;
+                foreach ($photos as $attachment) {
+                    $path = $attachment->store('chamados', 'local');
                     if (!$path) {
                         throw new RuntimeException('Falha ao armazenar a foto.');
                     }
-                    $ticket->photo_path = $path;
+                    $paths[] = $path;
+                }
+                if ($paths) {
+                    $ticket->photo_path = $paths[0];
+                    if (count($paths) > 1) {
+                        $ticket->additional_photo_paths = array_slice($paths, 1);
+                    }
                 }
                 $ticket->save();
                 if ($ticket->triage_required) {
@@ -41,8 +48,8 @@ class TicketOpening
                 return $ticket;
             });
         } catch (Throwable $exception) {
-            if ($path) {
-                Storage::disk('local')->delete($path);
+            if ($paths) {
+                Storage::disk('local')->delete($paths);
             }
             if ($exception instanceof UniqueConstraintViolationException && $ticket->submission_key) {
                 $saved = Ticket::query()->where('submission_key', $ticket->submission_key)

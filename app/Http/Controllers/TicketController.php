@@ -217,11 +217,20 @@ class TicketController
         $user = $request->user();
         abort_unless($user->allows('tickets.create'), 403);
         if ($user->role === 'recepcao' || $request->routeIs('assistant.confirm', 'tickets.intake.store')) {
+            $canAttachMultiple = $request->routeIs('tickets.intake.store') && $user->role !== 'recepcao';
             $data = $request->validate([
                 'title' => 'required|string|max:150', 'description' => 'required|string|max:2000',
                 'submission_key' => 'nullable|uuid',
                 'queue_user' => 'required_with:submission_key|nullable|integer|in:'.$user->id,
-                'photo' => $user->role === 'recepcao' ? 'prohibited' : 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+                'photo' => $user->role === 'recepcao' ? 'prohibited' : 'nullable|prohibits:photos|image|mimes:jpg,jpeg,png,webp|max:5120',
+                'photos' => $canAttachMultiple ? 'nullable|array|list|max:5|prohibits:photo' : 'prohibited',
+                'photos.*' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=10000,max_height=10000',
+            ], [
+                'photos.max' => 'Selecione até cinco fotos.',
+                'photos.*.image' => 'Anexe apenas imagens JPEG, PNG ou WebP.',
+                'photos.*.mimes' => 'Anexe apenas imagens JPEG, PNG ou WebP.',
+                'photos.*.max' => 'Cada foto pode ter até 5 MB.',
+                'photos.*.dimensions' => 'A foto pode ter até 10.000 pixels de largura e de altura.',
             ]);
             $ticket = new Ticket([
                 'title' => $data['title'], 'description' => $data['description'], 'area' => 'comum',
@@ -231,7 +240,10 @@ class TicketController
             $ticket->sector_id = $user->sector_id ?? Sector::query()->orderBy('id')->value('id');
             $ticket->triage_required = true;
             $ticket->submission_key = $data['submission_key'] ?? null;
-            return $this->created($request, $opening->create($ticket, null, $user->role === 'recepcao' ? null : ($reviewedPhoto ?? $request->file('photo')), OfflineDevice::fromSync($request)));
+            $photo = $user->role === 'recepcao' ? null : ($reviewedPhoto ?? $request->file('photo'));
+            return $this->created($request, $opening->create(
+                $ticket, null, $photo, OfflineDevice::fromSync($request), $data['photos'] ?? []
+            ));
         }
 
         $locationId = $request->validate([
@@ -297,12 +309,13 @@ class TicketController
         return view('show', compact('ticket', 'available', 'sectors'));
     }
 
-    public function photo(Request $request, Ticket $ticket)
+    public function photo(Request $request, Ticket $ticket, int $number = 1)
     {
         $this->ensureVisible($request, $ticket);
-        abort_unless($ticket->photo_path && Storage::disk('local')->exists($ticket->photo_path), 404);
+        $path = $ticket->openingPhotoPaths()[$number - 1] ?? null;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
 
-        return Storage::disk('local')->response($ticket->photo_path, null, [
+        return Storage::disk('local')->response($path, null, [
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);

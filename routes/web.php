@@ -105,6 +105,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/cadastros/locais/{location}/qr', [RegistryController::class, 'qr'])->name('registries.qr');
     Route::get('/aprovacoes', fn () => redirect()->route('tickets.index', ['status' => 'resolvida']))->name('tickets.approvals');
     Route::get('/chamados/{ticket}/foto', [TicketController::class, 'photo'])->name('tickets.photo');
+    Route::get('/chamados/{ticket}/fotos/{number}', [TicketController::class, 'photo'])->where('number', '[1-5]')->name('tickets.photos.show');
 
     Route::get('/painel-master/ia-local', [MasterLocalAiController::class, 'show'])->name('master.local-ai');
     Route::post('/painel-master/ia-local', [MasterLocalAiController::class, 'update'])

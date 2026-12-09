@@ -52,7 +52,16 @@
         <dt class="col-sm-4">Tempo trabalhado</dt><dd class="col-sm-8">{{ intdiv($minutes, 60) }} h {{ $minutes % 60 }} min</dd>
     </dl>
     @if($ticket->description)<p class="notes mb-0">{{ $ticket->description }}</p>@endif
-    @if($ticket->photo_path)<img class="ticket-photo mt-3" src="{{ route('tickets.photo', $ticket) }}" alt="Foto anexada ao chamado" loading="lazy" decoding="async">@endif
+    @if($ticket->photo_path)
+        <div class="d-flex flex-wrap gap-2 mt-3" aria-label="Fotos anexadas ao chamado">
+            @foreach($ticket->openingPhotoPaths() as $path)
+                @php($photoUrl = route('tickets.photos.show', ['ticket' => $ticket, 'number' => $loop->iteration]))
+                <a href="{{ $photoUrl }}" class="d-inline-block">
+                    <img class="ticket-photo" src="{{ $photoUrl }}" alt="Foto {{ $loop->iteration }} anexada ao chamado" loading="lazy" decoding="async">
+                </a>
+            @endforeach
+        </div>
+    @endif
 </div>
 @if(!$finished && !$ticket->triage_required)
 

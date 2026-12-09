@@ -20,7 +20,7 @@ class Ticket extends Model
 
     protected $fillable = ['area', 'location', 'category', 'title', 'description', 'priority', 'occupancy', 'important', 'due_at'];
     protected $casts = [
-        'triage_required' => 'boolean', 'guest_name' => 'encrypted', 'important' => 'boolean', 'due_at' => 'datetime', 'claimed_at' => 'datetime', 'completed_at' => 'datetime',
+        'additional_photo_paths' => 'array', 'triage_required' => 'boolean', 'guest_name' => 'encrypted', 'important' => 'boolean', 'due_at' => 'datetime', 'claimed_at' => 'datetime', 'completed_at' => 'datetime',
         'started_at' => 'datetime', 'resolved_at' => 'datetime', 'approved_at' => 'datetime',
     ];
 
@@ -78,6 +78,11 @@ class Ticket extends Model
     public function events(): HasMany
     {
         return $this->hasMany(TicketEvent::class)->orderByDesc('id');
+    }
+
+    public function openingPhotoPaths(): array
+    {
+        return $this->photo_path ? [$this->photo_path, ...($this->additional_photo_paths ?? [])] : [];
     }
 
     public function overdue(): bool
