@@ -39,7 +39,8 @@ class RegistryController
         $sectors = Sector::query()->orderBy('name')->get();
         $types = RequestType::query()->with('sector')->orderBy('name')->get();
         $profiles = $this->employeeProfiles($request->user());
-        return view('registries', compact('employees', 'locations', 'sectors', 'types', 'profiles', 'employeeQuery'));
+        $employeeSectors = $request->user()->isAdmin() ? $sectors : $sectors->where('id', $request->user()->sector_id);
+        return view('registries', compact('employees', 'locations', 'sectors', 'types', 'profiles', 'employeeQuery', 'employeeSectors'));
     }
 
     public function employee(Request $request)
@@ -52,8 +53,12 @@ class RegistryController
             'name' => 'required|string|max:100',
             'role' => ['required', Rule::in($profiles->keys()->all())],
             'phone' => LoginIdentity::phoneRules(),
+            'sector_id' => ['required', 'integer', Rule::exists('sectors', 'id')
+                ->when(!$request->user()->isAdmin(), fn ($rule) => $rule->where('id', $request->user()->sector_id))],
             'password' => LoginIdentity::passwordRules($profile?->base_role === 'gestor'),
         ], [
+            'sector_id.required' => 'Selecione o setor do funcionário.',
+            'sector_id.exists' => 'Selecione um setor disponível para o seu perfil.',
             'password.size' => 'A senha deve ter 6 caracteres, com letras e números.',
             'password.regex' => 'A senha deve ter 6 caracteres, com letras e números.',
         ]);
@@ -77,7 +82,7 @@ class RegistryController
             throw ValidationException::withMessages(['name' => 'Outro cadastro foi salvo ao mesmo tempo. Tente novamente.']);
         }
 
-        return redirect()->route('registries.index')->with('success', 'Funcionário cadastrado. Apelido de acesso: '.$employee->nickname.'. Vincule o setor na lista, se necessário.');
+        return redirect()->route('registries.index')->with('success', 'Funcionário cadastrado. Apelido de acesso: '.$employee->nickname.'.');
     }
 
     private function employeeProfiles(User $actor): \Illuminate\Support\Collection

@@ -15,3 +15,5 @@
 !/storage/framework/views/.gitkeep
 
 /storage/app/rancho-control/
+
+/storage/app/private/

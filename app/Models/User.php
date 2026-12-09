@@ -23,7 +23,7 @@ class User extends Authenticatable
         'tickets.priority' => 'Definir prioridade', 'tickets.assign' => 'Atribuir responsáveis',
         'tickets.deadline' => 'Alterar prazos', 'tickets.status' => 'Alterar status',
         'reports.read' => 'Visualizar relatórios', 'reports.export' => 'Exportar relatórios',
-        'reports.dashboard' => 'Acessar dashboards', 'users.create' => 'Criar usuários',
+        'reports.dashboard' => 'Acessar dashboards', 'backup.manage' => 'Gerenciar backup e restauração', 'users.create' => 'Criar usuários',
         'users.edit' => 'Editar usuários', 'users.disable' => 'Desativar usuários',
         'users.roles' => 'Gerenciar perfis individuais', 'settings.categories' => 'Gerenciar categorias e tipos',
         'settings.status' => 'Gerenciar estados de atendimento', 'settings.sla' => 'Gerenciar SLA',
@@ -52,7 +52,7 @@ class User extends Authenticatable
     public static function defaultPermissions(string $role): array
     {
         if ($role === 'gestor') {
-            return array_keys(self::PERMISSIONS);
+            return array_values(array_diff(array_keys(self::PERMISSIONS), ['backup.manage']));
         }
         $base = ['tickets.create', 'tickets.edit'];
         $management = ['tickets.close', 'tickets.reopen', 'tickets.priority', 'tickets.assign',

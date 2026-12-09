@@ -309,9 +309,11 @@ class TicketController
         $available = $request->user()->managesSector($ticket)
             ? User::query()->employees()->where('active', true)->whereNotIn('role', ['recepcao'])->orderBy('name')->get()
             : collect();
-        $sectors = Sector::orderBy('name')->get();
+        $assigneeSectors = $ticket->triage_required
+            ? Sector::query()->whereIn('id', $available->pluck('sector_id')->filter()->unique())->pluck('name', 'id')
+            : collect();
 
-        return view('show', compact('ticket', 'available', 'sectors'));
+        return view('show', compact('ticket', 'available', 'assigneeSectors'));
     }
 
     public function photo(Request $request, Ticket $ticket, int $number = 1)
@@ -365,17 +367,14 @@ class TicketController
                 'minutes' => 'nullable|integer|min:0|max:10080',
                 'due_at' => 'required_if:action,prazo|nullable|date_format:Y-m-d\TH:i',
                 'priority' => 'required_if:action,prioridade,triagem|nullable|in:alta,media,baixa,critica',
-                'assignee_id' => 'required_if:action,atribuir,triagem|nullable|integer|exists:users,id',
+                'assignee_id' => 'required_if:action,atribuir,triagem|nullable|integer',
                 'duplicate_of_id' => 'required_if:action,duplicidade|nullable|integer|exists:tickets,id',
                 'title' => 'required_if:action,editar|nullable|string|max:150',
                 'description' => 'required_if:action,editar|nullable|string|max:2000',
-                'sector_id' => 'required_if:action,triagem|nullable|integer|exists:sectors,id',
-                'category' => ['required_if:action,triagem', 'nullable', Rule::in(array_keys(Ticket::categories()))],
-                'complexity' => 'required_if:action,triagem|nullable|in:baixa,media,alta',
                 'initial_status' => 'required_if:action,triagem|nullable|in:aguardando,andamento',
                 'submission_key' => 'nullable|uuid',
                 'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
-            ]);
+            ], ['assignee_id.required_if' => 'Selecione o responsável pela resolução.']);
         } catch (ValidationException $exception) {
             throw $exception->redirectTo($details);
         }
@@ -383,7 +382,7 @@ class TicketController
 
         $attachmentPath = null;
         try {
-            DB::transaction(function () use ($ticket, $user, $data, $request, &$attachmentPath) {
+            DB::transaction(function () use ($ticket, $user, $data, $request, $details, &$attachmentPath) {
                 $current = Ticket::visibleTo($user)->lockForUpdate()->findOrFail($ticket->id);
                 $before = $current->only(['priority', 'status', 'due_at', 'assignee_id', 'sector_id', 'category', 'complexity', 'triage_required', 'title', 'description']);
                 $action = $data['action'];
@@ -412,6 +411,22 @@ class TicketController
                 abort_if($current->status === 'concluida' && $action !== 'reabrir', 409, 'O chamado já foi encerrado.');
                 abort_if($current->triage_required && !in_array($action, ['triagem', 'editar'], true), 409, 'Conclua a triagem antes de executar o chamado.');
 
+                $employee = null;
+                if (in_array($action, ['triagem', 'atribuir'], true)) {
+                    $employee = User::query()->employees()->where('active', true)->where('role', '!=', 'recepcao')
+                        ->lockForUpdate()->find($data['assignee_id']);
+                    if (!$employee || !$employee->allows('tickets.edit')) {
+                        throw ValidationException::withMessages([
+                            'assignee_id' => 'Selecione um colaborador ativo com permissão para executar chamados.',
+                        ])->redirectTo($details);
+                    }
+                    if (!$employee->sector_id) {
+                        throw ValidationException::withMessages([
+                            'assignee_id' => 'Esse colaborador não tem setor. Defina o setor em Cadastros → Funcionários.',
+                        ])->redirectTo($details);
+                    }
+                }
+
                 $note = $data['note'] ?? null;
                 switch ($action) {
                     case 'editar':
@@ -425,19 +440,18 @@ class TicketController
                     case 'triagem':
                         abort_unless($current->triage_required && $user->allows('tickets.priority') &&
                             $user->allows('tickets.deadline') && $user->allows('tickets.status') && $user->allows('tickets.edit'), 403);
-                        abort_unless($user->allows('tickets.all') || (int) $data['sector_id'] === (int) $user->sector_id, 403);
+                        abort_unless($user->allows('tickets.all') || (int) $employee->sector_id === (int) $user->sector_id, 403);
                         abort_if($current->origin === 'hospede' && !in_array($data['priority'], ['alta', 'critica'], true), 422, 'Pedidos de hóspedes têm prioridade mínima alta.');
-                        $current->sector_id = $data['sector_id'];
-                        if ($current->requestType && (int) $current->requestType->sector_id !== (int) $data['sector_id']) {
+                        $current->sector_id = $employee->sector_id;
+                        if ($current->requestType && (int) $current->requestType->sector_id !== (int) $employee->sector_id) {
                             $current->request_type_id = null;
                         }
                         $hours = Operations::rules('sla')[$data['priority']] ?? null;
                         $deadline = $data['due_at'] ?? ($hours ? now()->addHours((int) $hours) : null);
                         if (!$deadline) {
-                            throw ValidationException::withMessages(['due_at' => 'Informe um prazo ou configure um SLA para esta prioridade.'])->redirectTo(route('tickets.show', $current));
+                            throw ValidationException::withMessages(['due_at' => 'Informe um prazo ou configure um SLA para esta prioridade.'])->redirectTo($details);
                         }
-                        $current->fill(['category' => $data['category'], 'priority' => $data['priority'], 'due_at' => $deadline]);
-                        $current->complexity = $data['complexity'];
+                        $current->fill(['priority' => $data['priority'], 'due_at' => $deadline]);
                         $current->status = $data['initial_status'];
                         $current->triage_required = false;
                         if ($current->status === 'andamento') {
@@ -446,9 +460,11 @@ class TicketController
                         // A triagem e a atribuição são concluídas na mesma transação.
                     case 'atribuir':
                         abort_unless(in_array($current->status, ['aguardando', 'andamento'], true), 409);
-                        $employee = User::query()->employees()->where('active', true)->findOrFail($data['assignee_id']);
-                        abort_unless($employee->role !== 'recepcao' && $employee->allows('tickets.edit') &&
-                            (int) $employee->sector_id === (int) $current->sector_id, 422, 'Selecione um colaborador ativo do setor com permissão de execução.');
+                        if ((int) $employee->sector_id !== (int) $current->sector_id) {
+                            throw ValidationException::withMessages([
+                                'assignee_id' => 'Selecione um colaborador do setor deste chamado.',
+                            ])->redirectTo($details);
+                        }
                         $note = ($current->assignee?->name ?? 'Sem responsável').' → '.$employee->name;
                         $current->assignee_id = $employee->id;
                         $current->claimed_at = now();

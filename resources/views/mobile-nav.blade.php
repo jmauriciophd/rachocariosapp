@@ -13,6 +13,9 @@
         $items[] = ['admin.dashboard', 'admin.dashboard', 'dashboard', 'Visão geral'];
         $items[] = ['registries.index', 'registries.*', 'settings', 'Cadastros'];
     }
+    if ($user->allows('backup.manage')) {
+        $items[] = ['backups.index', 'backups.*', 'backup', 'Backup'];
+    }
     if (app(\App\Services\LocalAiAccess::class)->canManage($user)) {
         $items[] = ['master.local-ai', 'master.*', 'settings', 'Master'];
     }

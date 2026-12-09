@@ -51,10 +51,20 @@
                         <option value="{{ $profile->code }}" @selected(old('role') === $profile->code)>{{ $profile->name }}</option>
                     @endforeach
                 </select>
+                <label for="employee-sector">Setor do funcionário</label>
+                <select class="form-select" id="employee-sector" name="sector_id" required>
+                    <option value="">Selecione</option>
+                    @foreach($employeeSectors as $sector)
+                        <option value="{{ $sector->id }}" @selected((string) old('sector_id') === (string) $sector->id)>{{ $sector->name }}</option>
+                    @endforeach
+                </select>
+                @if($employeeSectors->isEmpty())
+                    <small class="text-secondary">Nenhum setor disponível para este perfil. Peça ao administrador para verificar o vínculo de setor.</small>
+                @endif
                 <label for="password">Senha</label>
                 <input class="form-control" id="password" name="password" type="password" minlength="6" maxlength="72" autocomplete="new-password" aria-describedby="employee-password-help" required>
                 <small id="employee-password-help" class="text-secondary">Equipe: 6 caracteres com letras e números. Administrador: de 12 a 72 caracteres.</small>
-                <button class="btn btn-primary mt-2">Cadastrar funcionário</button>
+                <button class="btn btn-primary mt-2" @disabled($employeeSectors->isEmpty())>Cadastrar funcionário</button>
             </form>
         </div>
         @endif

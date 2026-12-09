@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\Api\AuthController as DeviceAuthController;
 use App\Http\Controllers\SystemHealthController;
 use App\Http\Controllers\GuestController;
@@ -140,6 +141,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/chamados/exportar.csv', [TicketController::class, 'export'])->name('tickets.export');
     Route::get('/regras-operacionais', [OperationsController::class, 'rules'])->name('operations.rules');
     Route::post('/regras-operacionais/{type}', [OperationsController::class, 'saveRule'])->name('operations.rules.save');
+    Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');
+    Route::post('/backups/rotina', [BackupController::class, 'settings'])
+        ->middleware('throttle:6,1,backup-settings')->name('backups.settings');
+    Route::post('/backups/criar', [BackupController::class, 'create'])
+        ->middleware('throttle:3,1,backup-create')->name('backups.create');
+    Route::post('/backups/restaurar', [BackupController::class, 'restore'])
+        ->middleware('throttle:3,5,backup-restore')->name('backups.restore');
+
     Route::get('/permissoes', [OperationsController::class, 'permissions'])->name('operations.permissions');
     Route::post('/perfis', [OperationsController::class, 'createProfile'])->name('operations.profiles.create');
     Route::post('/perfis/{profile}', [OperationsController::class, 'updateProfile'])->name('operations.profiles.update');

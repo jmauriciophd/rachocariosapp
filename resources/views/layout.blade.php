@@ -50,6 +50,9 @@
                     <a class="nav-link" href="{{ route('registries.index') }}">@include('icon', ['icon' => 'settings']) <span>Cadastros</span></a>
                     @if(auth()->user()->isAdmin() && auth()->user()->allows('users.roles'))<a class="nav-link" href="{{ route('operations.permissions') }}">@include('icon', ['icon' => 'permissions']) <span>Permissões</span></a>@endif
                 @endif
+                @if(auth()->user()->allows('backup.manage'))
+                    <a class="nav-link {{ request()->routeIs('backups.*') ? 'active' : '' }}" href="{{ route('backups.index') }}">@include('icon', ['icon' => 'backup']) <span>Backup</span></a>
+                @endif
                 @if(app(\App\Services\LocalAiAccess::class)->canManage(auth()->user()))
                     <a class="nav-link" href="{{ route('master.local-ai') }}">@include('icon', ['icon' => 'settings']) <span>Painel Master</span></a>
                 @endif

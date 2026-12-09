@@ -188,3 +188,6 @@ Artisan::command('hotel:setup {--validade= : Último dia de validade em AAAA-MM-
     $this->info('Licença de desenvolvimento ativa até '.$end->format('d/m/Y').'.');
     return 0;
 })->purpose('Executa as migrações e ativa uma licença exclusiva de desenvolvimento');
+
+
+require __DIR__.'/backup-console.php';
