@@ -91,7 +91,7 @@ Chefe de setor. A coluna **Do perfil** mostra os padrões do perfil selecionado;
 as exceções individuais de permissão ou negação continuam separadas.
 
 O e-mail reservado em `RANCHO_MASTER_EMAIL` identifica a conta de operação técnica.
-Ela continua podendo entrar e usar o Painel Master, mas não aparece em cadastros de
+Use o apelido fixo `master` e a senha forte já cadastrada para entrar e usar o Painel Master. A conta não aparece em cadastros de
 funcionários, permissões individuais nem como opção de responsável. As ações antigas
 continuam no histórico e na auditoria.
 

@@ -16,8 +16,8 @@
             @include('license-warning')
             <form method="post" action="{{ route('login.store') }}" class="d-grid gap-3">
                 @csrf
-                <div><label for="email" class="form-label">E-mail</label>
-                    <input id="email" name="email" type="email" class="form-control" value="{{ old('email') }}" autocomplete="username" required></div>
+                <div><label for="login" class="form-label">Celular ou apelido</label>
+                    <input id="login" name="login" type="text" maxlength="190" autocapitalize="none" spellcheck="false" class="form-control" value="{{ old('login') }}" autocomplete="username" required></div>
                 <div><label for="password" class="form-label">Senha</label>
                     <input id="password" name="password" type="password" class="form-control" autocomplete="current-password" required></div>
                 <button class="btn btn-primary mt-2">Entrar</button>

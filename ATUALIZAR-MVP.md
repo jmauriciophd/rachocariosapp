@@ -31,6 +31,15 @@ Este pacote complementa o projeto Laravel já instalado. Inclui os arquivos alte
 - Use HTTPS confiável nos celulares para login da equipe e uso do microfone. O cadastro manual funciona sem o complemento de IA local. Para configurar o controle do complemento, veja a seção do Painel Master abaixo.
 - Faça cópias periódicas do banco MySQL e de `storage/app`, que também contém as fotos dos chamados. Guarde a chave `APP_KEY` com a configuração da instalação.
 
+## Atualizar o login por celular ou apelido
+
+1. Faça backup do banco. Em homologação, rode `php artisan migrate` com o mesmo `APP_KEY` da instalação. A migração preenche os apelidos e indexa apenas telefones válidos e exclusivos. Não redefine senhas.
+2. Em **Cadastros → Funcionários**, confira o apelido de cada conta e informe à equipe antes da atualização. Usuários com telefone ausente, inválido ou repetido entram pelo apelido até a correção no cadastro. O setor é atribuído separadamente, na mesma lista.
+3. No site e no app, entre com o apelido ou com os mesmos dígitos do celular cadastrado. Hífens, espaços e parênteses são opcionais. O DDD precisa ser informado se já constar no cadastro.
+4. As novas senhas da equipe têm seis caracteres, com pelo menos uma letra e um número. Administradores continuam com senha de pelo menos 12 caracteres e mantêm a verificação em duas etapas no ambiente instalado.
+5. O Administrador Master entra pelo apelido reservado `master`, com a senha forte de login já cadastrada. O `RANCHO_MASTER_EMAIL` continua no servidor apenas para identificar a conta; a senha usada para autorizar ações no Painel Master não muda. Para uma instalação nova, configure o e-mail reservado e use `php artisan hotel:usuario --master`.
+6. Feche todas as janelas do app instalado e reabra com conexão para receber o novo formulário. Os dados offline existentes não são apagados.
+
 ## Gerar o hash da senha do Painel Master
 
 Esta etapa configura o acesso ao controle do complemento de IA. Use uma senha exclusiva do Master, diferente da senha de login e sem reutilizar o hash do banco.

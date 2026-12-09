@@ -6,6 +6,8 @@ use App\Models\AccessProfile;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Operations;
+use App\Services\LoginIdentity;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -113,16 +115,28 @@ final class OperationsController
     {
         $actor = $request->user();
         abort_unless($actor->allows('users.edit') && !$employee->isMasterAccount() && (!$employee->isAdmin() || $actor->id === $employee->id), 403);
-        $request->merge(['email' => is_string($request->input('email')) ? mb_strtolower(trim($request->input('email'))) : null]);
         $data = $request->validate([
             'name' => 'required|string|max:100',
-            'email' => ['required', 'email', 'max:190', Rule::unique('users')->ignore($employee), Rule::notIn(array_filter([User::masterEmail()]))],
+            'phone' => LoginIdentity::phoneRules(),
         ]);
-        DB::transaction(function () use ($actor, $employee, $data) {
-            $before = $employee->only(array_keys($data));
-            $employee->update($data);
-            Operations::audit($actor, 'user.edited', $employee->id, ['before' => $before, 'after' => $data]);
-        });
+        $phoneKey = LoginIdentity::phoneKey(LoginIdentity::phone($data['phone']));
+        LoginIdentity::ensurePhoneAvailable($phoneKey, $employee->id);
+
+        try {
+            DB::transaction(function () use ($actor, $employee, $data, $phoneKey) {
+                $target = User::query()->lockForUpdate()->findOrFail($employee->id);
+                abort_if($target->isMasterAccount() || ($target->isAdmin() && $actor->id !== $target->id), 403);
+                $before = ['name' => $target->name];
+                $phoneChanged = $target->phone_login_key !== $phoneKey;
+                $target->fill($data)->forceFill(['phone_login_key' => $phoneKey])->save();
+                Operations::audit($actor, 'user.edited', $target->id, [
+                    'before' => $before, 'after' => ['name' => $target->name], 'phone_changed' => $phoneChanged,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            LoginIdentity::ensurePhoneAvailable($phoneKey, $employee->id);
+            throw $exception;
+        }
         return back()->with('success', 'Dados do usuário atualizados.');
     }
 

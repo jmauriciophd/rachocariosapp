@@ -17,6 +17,7 @@ use App\Http\Controllers\KnowledgeController;
 use Illuminate\Support\Str;
 use App\Http\Middleware\RanchoSecurity;
 use App\Http\Middleware\RequireLocalAi;
+use App\Services\LoginIdentity;
 use App\Http\Controllers\MasterLocalAiController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -38,20 +39,22 @@ Route::middleware(['signed', 'throttle:30,1,guest-tickets'])->group(function () 
 Route::middleware('guest')->group(function () {
     Route::view('/entrar', 'login')->name('login');
     Route::post('/entrar', function (Request $request) {
-        $data = $request->validate(['email' => 'required|email|max:190', 'password' => 'required|string|max:255']);
-        $data['email'] = mb_strtolower($data['email']);
-        $key = 'hotel-login:'.hash('sha256', $data['email'].'|'.$request->ip());
+        $data = $request->validate(['login' => 'required|string|max:190', 'password' => 'required|string|max:255']);
+        [$user, $resolved] = LoginIdentity::resolve($data['login']);
+        $key = LoginIdentity::attemptKey($user, $resolved, (string) $request->ip());
 
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw ValidationException::withMessages(['email' => 'Limite de tentativas atingido. Aguarde antes de tentar novamente.']);
+            throw ValidationException::withMessages(['login' => 'Limite de tentativas atingido. Aguarde antes de tentar novamente.']);
         }
-        if (!Auth::attempt($data + ['active' => true])) {
+        if (!LoginIdentity::verify($user, $data['password'])) {
             RateLimiter::hit($key, 900);
-            Log::channel('rancho_audit')->notice('login_invalid', ['account_hash' => hash('sha256', $data['email'])]);
-            throw ValidationException::withMessages(['email' => 'E-mail ou senha inválidos.']);
+            Log::channel('rancho_audit')->notice('login_invalid', ['attempt_key' => $key]);
+            throw ValidationException::withMessages(['login' => 'Celular, apelido ou senha inválidos.']);
         }
 
         RateLimiter::clear($key);
+        Auth::getProvider()->rehashPasswordIfRequired($user, ['password' => $data['password']]);
+        Auth::login($user);
         $request->session()->regenerate();
         $device = Str::random(64);
         $request->session()->put([

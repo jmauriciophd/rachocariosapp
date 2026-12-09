@@ -13,7 +13,7 @@ class User extends Authenticatable
     public const ROLES = ['gestor' => 'Administrador', 'recepcao' => 'Recepção', 'tecnico' => 'Executor', 'chefe' => 'Chefe de setor'];
 
     protected $fillable = ['name', 'email', 'password', 'role', 'phone', 'sector_id', 'access_profile_key'];
-    protected $hidden = ['password', 'remember_token', 'totp_secret', 'totp_step'];
+    protected $hidden = ['password', 'remember_token', 'totp_secret', 'totp_step', 'phone_login_key'];
     protected $casts = ['password' => 'hashed', 'permission_overrides' => 'array', 'active' => 'boolean', 'phone' => 'encrypted', 'totp_secret' => 'encrypted'];
 
     public const PERMISSIONS = [

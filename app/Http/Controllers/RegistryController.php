@@ -12,6 +12,10 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use App\Models\User;
 use App\Services\Operations;
+use App\Services\LoginIdentity;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -36,33 +40,38 @@ class RegistryController
     {
         abort_unless($request->user()->allows('users.create'), 403);
 
-        if (is_string($request->input('email'))) {
-            $request->merge(['email' => mb_strtolower(trim($request->input('email')))]);
-        }
-
         $profiles = $this->employeeProfiles($request->user());
+        $profile = $profiles->get(is_string($request->input('role')) ? $request->input('role') : '');
         $data = $request->validate([
             'name' => 'required|string|max:100',
-            'email' => ['required', 'email', 'max:190', 'unique:users', Rule::notIn(array_filter([User::masterEmail()]))],
             'role' => ['required', Rule::in($profiles->keys()->all())],
-            'sector_id' => 'required_unless:role,gestor|nullable|integer|exists:sectors,id',
-            'phone' => ['nullable', 'string', 'max:25', 'regex:/^\+?[0-9() .-]{8,24}$/'],
-            'password' => ['bail', 'required', 'string', 'min:12', 'max:72', 'confirmed', function ($attribute, $value, $fail) {
-                if (strlen($value) > 72) {
-                    $fail('A senha deve ter até 72 bytes.');
-                }
-            }],
+            'phone' => LoginIdentity::phoneRules(),
+            'password' => LoginIdentity::passwordRules($profile?->base_role === 'gestor'),
+        ], [
+            'password.size' => 'A senha deve ter 6 caracteres, com letras e números.',
+            'password.regex' => 'A senha deve ter 6 caracteres, com letras e números.',
         ]);
 
-        $profile = $profiles->get($data['role']);
         $data['role'] = $profile->base_role;
         $data['access_profile_key'] = $profile->code === $profile->base_role ? null : $profile->code;
-        DB::transaction(function () use ($request, $data) {
-            $employee = User::create($data);
-            Operations::audit($request->user(), 'user.created', $employee->id, ['role' => $employee->role, 'profile' => $employee->profileKey(), 'sector_id' => $employee->sector_id]);
-        });
+        $data['email'] = Str::uuid().'@conta.rancho.invalid'; // Compatibility with existing users.email constraints.
+        $phoneKey = LoginIdentity::phoneKey(LoginIdentity::phone($data['phone']));
+        LoginIdentity::ensurePhoneAvailable($phoneKey);
 
-        return redirect()->route('registries.index')->with('success', 'Funcionário cadastrado.');
+        try {
+            $employee = DB::transaction(function () use ($request, $data, $phoneKey) {
+                $employee = new User($data);
+                $employee->forceFill(['phone_login_key' => $phoneKey])->save();
+                LoginIdentity::addNickname($employee);
+                Operations::audit($request->user(), 'user.created', $employee->id, ['role' => $employee->role, 'profile' => $employee->profileKey(), 'sector_id' => $employee->sector_id]);
+                return $employee;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            LoginIdentity::ensurePhoneAvailable($phoneKey);
+            throw ValidationException::withMessages(['name' => 'Outro cadastro foi salvo ao mesmo tempo. Tente novamente.']);
+        }
+
+        return redirect()->route('registries.index')->with('success', 'Funcionário cadastrado. Apelido de acesso: '.$employee->nickname.'. Vincule o setor na lista, se necessário.');
     }
 
     private function employeeProfiles(User $actor): \Illuminate\Support\Collection

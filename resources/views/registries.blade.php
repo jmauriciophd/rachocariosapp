@@ -42,10 +42,8 @@
                 @csrf
                 <label for="name">Nome</label>
                 <input class="form-control" id="name" name="name" value="{{ old('name') }}" maxlength="100" required>
-                <label for="email">E-mail de acesso</label>
-                <input class="form-control" id="email" name="email" type="email" value="{{ old('email') }}" maxlength="190" required>
-                <label for="phone">Celular (opcional)</label>
-                <input class="form-control" id="phone" name="phone" type="tel" value="{{ old('phone') }}" maxlength="25">
+                <label for="phone">Celular</label>
+                <input class="form-control" id="phone" name="phone" type="tel" value="{{ old('phone') }}" autocomplete="tel" maxlength="25" required>
                 <label for="role">Perfil</label>
                 <select class="form-select" id="role" name="role" required>
                     <option value="">Selecione</option>
@@ -53,15 +51,9 @@
                         <option value="{{ $profile->code }}" @selected(old('role') === $profile->code)>{{ $profile->name }}</option>
                     @endforeach
                 </select>
-                <label for="sector_id">Setor (obrigatório para o operacional)</label>
-                <select class="form-select" id="sector_id" name="sector_id">
-                    <option value="">Selecione</option>
-                    @foreach($sectors as $sector)<option value="{{ $sector->id }}" @selected((string) old('sector_id') === (string) $sector->id)>{{ $sector->name }}</option>@endforeach
-                </select>
-                <label for="password">Senha (mínimo 12 caracteres)</label>
-                <input class="form-control" id="password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
-                <label for="password_confirmation">Confirme a senha</label>
-                <input class="form-control" id="password_confirmation" name="password_confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+                <label for="password">Senha</label>
+                <input class="form-control" id="password" name="password" type="password" minlength="6" maxlength="72" autocomplete="new-password" aria-describedby="employee-password-help" required>
+                <small id="employee-password-help" class="text-secondary">Equipe: 6 caracteres com letras e números. Administrador: de 12 a 72 caracteres.</small>
                 <button class="btn btn-primary mt-2">Cadastrar funcionário</button>
             </form>
         </div>
@@ -72,11 +64,15 @@
                 @forelse($employees as $employee)
                     <li class="list-group-item">
                         <strong>{{ $employee->name }}</strong> · {{ $employee->profileName() }}
-                        <div class="small text-break">{{ $employee->email }} @if($employee->phone) · {{ $employee->phone }} @endif</div>
+                        <div class="small text-break">
+                            Apelido: {{ $employee->nickname ?? 'Não definido' }}
+                            @if($employee->phone) · {{ $employee->phone }} @endif
+                            @unless($employee->phone_login_key) · Acesso por celular não habilitado @endunless
+                        </div>
                         @if($registryUser->allows('users.edit') && (!$employee->isAdmin() || $registryUser->id === $employee->id))
                         <form method="post" action="{{ route('operations.employee', $employee) }}" class="row g-2 mt-1">@csrf
                             <label class="col-md-5">Nome<input class="form-control" name="name" value="{{ $employee->name }}" maxlength="100" required></label>
-                            <label class="col-md-5">E-mail<input class="form-control" name="email" type="email" value="{{ $employee->email }}" maxlength="190" required></label>
+                            <label class="col-md-5">Celular<input class="form-control" name="phone" type="tel" value="{{ $employee->phone }}" maxlength="25" required></label>
                             <div><button class="btn btn-sm btn-outline-primary">Salvar dados</button></div>
                         </form>
                         @endif

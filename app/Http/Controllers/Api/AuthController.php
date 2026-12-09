@@ -9,13 +9,13 @@ use App\Models\RequestType;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\OfflineDevice;
+use App\Services\LoginIdentity;
 use App\Services\RanchoLicense;
 use App\Services\RanchoTotp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -25,23 +25,22 @@ final class AuthController
     public function login(Request $request, RanchoLicense $license, RanchoTotp $totp): JsonResponse
     {
         $data = $request->validate([
-            'email' => 'required|email|max:190',
+            'login' => 'required|string|max:190',
             'password' => 'required|string|max:255',
             'device_name' => 'required|string|max:255',
             'device_reference' => ['nullable', 'regex:/\A[A-F0-9]{8}\z/'],
             'code' => 'nullable|digits:6',
         ]);
-        $email = mb_strtolower($data['email']);
-        $key = 'hotel-login:'.hash('sha256', $email.'|'.$request->ip());
+        [$user, $resolved] = LoginIdentity::resolve($data['login']);
+        $key = LoginIdentity::attemptKey($user, $resolved, (string) $request->ip());
         if (RateLimiter::tooManyAttempts($key, 5)) {
             return response()->json(['message' => 'Limite de tentativas atingido. Aguarde antes de tentar novamente.'], 429);
         }
 
-        $user = User::query()->where('email', $email)->first();
-        if (!$user || !$user->active || !Hash::check($data['password'], $user->password)) {
+        if (!LoginIdentity::verify($user, $data['password'])) {
             RateLimiter::hit($key, 900);
-            Log::channel('rancho_audit')->notice('device_login_invalid', ['account_hash' => hash('sha256', $email)]);
-            return response()->json(['message' => 'E-mail ou senha incorretos.'], 401);
+            Log::channel('rancho_audit')->notice('device_login_invalid', ['attempt_key' => $key]);
+            return response()->json(['message' => 'Celular, apelido ou senha inválidos.'], 401);
         }
 
         if ($user->isAdmin() && !RanchoSecurity::isLocalDevelopment($request)) {

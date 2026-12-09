@@ -3,49 +3,65 @@
 use App\Models\Sector;
 use App\Models\User;
 use App\Services\RanchoLicense;
+use App\Services\LoginIdentity;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
-Artisan::command('hotel:usuario', function () {
+Artisan::command('hotel:usuario {--master : Cria a conta Master definida no .env}', function () {
     if (!app(RanchoLicense::class)->active()) {
         $this->error('A licença do Rancho dos Canários está indisponível.');
         return 1;
     }
 
-    $data = [
-        'name' => $this->ask('Nome'),
-        'email' => $this->ask('E-mail de acesso'),
-        'role' => $this->choice('Perfil', array_keys(User::ROLES)),
-        'password' => $this->secret('Senha (mínimo 12 caracteres)'),
-    ];
-    $data['email'] = mb_strtolower(trim((string) $data['email']));
-    if ($data['role'] !== 'gestor') {
-        $sectors = Sector::query()->orderBy('name')->pluck('id', 'name');
-        if ($sectors->isEmpty()) {
-            $this->error('Cadastre um setor antes de criar uma conta operacional.');
-            return 1;
-        }
-        $data['sector_id'] = $sectors[$this->choice('Setor', $sectors->keys()->all())];
+    $master = (bool) $this->option('master');
+    if ($master && !filter_var(User::masterEmail(), FILTER_VALIDATE_EMAIL)) {
+        $this->error('Configure RANCHO_MASTER_EMAIL antes de criar a conta Master.');
+        return 1;
     }
-    $validator = Validator::make($data, [
+
+    $data = ['name' => $this->ask('Nome')];
+    if (!$master) {
+        $data['phone'] = $this->ask('Celular');
+    }
+    $data['role'] = $master ? 'gestor' : $this->choice('Perfil', array_keys(User::ROLES));
+    $data['password'] = $this->secret($data['role'] === 'gestor' ? 'Senha (mínimo 12 caracteres)' : 'Senha (6 caracteres com letras e números)');
+    $data['email'] = $master ? User::masterEmail() : Str::uuid().'@conta.rancho.invalid';
+    $rules = [
         'name' => 'required|string|max:100',
         'email' => 'required|email|max:190|unique:users',
         'role' => ['required', Rule::in(array_keys(User::ROLES))],
-        'sector_id' => 'required_unless:role,gestor|nullable|integer|exists:sectors,id',
-        'password' => ['bail', 'required', 'string', 'min:12', 'max:72', function ($attribute, $value, $fail) {
-            if (strlen($value) > 72) {
-                $fail('A senha deve ter até 72 bytes.');
-            }
-        }],
-    ]);
+        'password' => LoginIdentity::passwordRules($data['role'] === 'gestor'),
+    ];
+    if (!$master) {
+        $rules['phone'] = LoginIdentity::phoneRules();
+    }
+    $validator = Validator::make($data, $rules);
     if ($validator->fails()) {
         $this->error($validator->errors()->first());
         return 1;
     }
 
-    User::create($validator->validated());
-    $this->info('Usuário cadastrado.');
+    $phoneKey = $master ? null : LoginIdentity::phoneKey(LoginIdentity::phone($data['phone']));
+    try {
+        if ($phoneKey !== null) {
+            LoginIdentity::ensurePhoneAvailable($phoneKey);
+        }
+        $user = DB::transaction(function () use ($validator, $phoneKey) {
+            $user = new User($validator->validated());
+            $user->forceFill(['phone_login_key' => $phoneKey])->save();
+            LoginIdentity::addNickname($user);
+            return $user;
+        });
+    } catch (\Illuminate\Validation\ValidationException|UniqueConstraintViolationException $exception) {
+        $this->error('O celular ou a conta já foi cadastrada, ou houve outro cadastro simultâneo.');
+        return 1;
+    }
+
+    $this->info('Usuário cadastrado. Apelido de acesso: '.($user->nickname ?? LoginIdentity::MASTER).'.');
     return 0;
 })->purpose('Cadastra uma conta interna do hotel');
 
