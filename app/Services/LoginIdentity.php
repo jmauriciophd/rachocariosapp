@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Support\Timebox;
@@ -52,30 +54,71 @@ final class LoginIdentity
 
     public static function nickname(string $name): string
     {
-        $base = substr(Str::slug($name, '.'), 0, 64);
-        if ($base === self::MASTER || !preg_match('/[a-z]/', $base) || !preg_match('/\A[a-z0-9]/', $base)) {
-            $base = 'usuario'.($base ? '.'.$base : '');
+        $particles = ['da', 'das', 'de', 'do', 'dos', 'e'];
+        preg_match_all("/[a-z]+(?:['-][a-z]+)*/", strtolower(Str::ascii($name)), $matches);
+        $parts = array_map(static fn (string $part) => preg_replace('/[^a-z]/', '', $part), $matches[0]);
+        $parts = array_values(array_diff($parts, $particles));
+        $first = array_shift($parts) ?? '';
+
+        if (self::acceptableNickname($first)) {
+            foreach ($parts as $surname) {
+                $candidate = $first.$surname[0];
+                if (self::acceptableNickname($candidate)) {
+                    return $candidate;
+                }
+            }
+            return $first;
         }
 
-        return $base;
+        // For an unusable first name, prefer a real surname to inventing a word.
+        foreach ($parts as $surname) {
+            if (self::acceptableNickname($surname)) {
+                return $surname;
+            }
+        }
+        return 'usuario';
     }
 
-    public static function initialNickname(User $user): string
+    private static function acceptableNickname(string $candidate): bool
     {
-        $base = self::nickname($user->name);
+        // Filter obvious unintended combinations without rejecting valid names by substring.
+        return strlen($candidate) >= 2 && strlen($candidate) <= 24 && !in_array($candidate, [
+            self::MASTER, 'admin', 'administrador', 'root', 'sistema', 'suporte',
+            'anal', 'bosta', 'bunda', 'caralho', 'cu', 'fdp', 'foda', 'idiota',
+            'merda', 'pau', 'porra', 'puta', 'puto', 'sexo', 'viado',
+        ], true);
+    }
+
+    public static function availableNickname(string $name, callable $inUse): string
+    {
+        $base = self::nickname($name);
         $nickname = $base;
-        $suffix = 0;
-        while (User::query()->where('nickname', $nickname)->exists()) {
-            $nickname = $base.'.'.$user->id.($suffix ? '.'.$suffix : '');
-            $suffix++;
+        for ($suffix = 2; $inUse($nickname); $suffix++) {
+            $nickname = $base.$suffix;
         }
         return $nickname;
     }
 
     public static function addNickname(User $user): void
     {
-        if (!$user->isMasterAccount()) {
-            $user->forceFill(['nickname' => self::initialNickname($user)])->save();
+        if ($user->isMasterAccount() || $user->nickname !== null) {
+            return;
+        }
+
+        $rejected = [];
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $nickname = self::availableNickname($user->name, static fn (string $candidate) =>
+                isset($rejected[$candidate]) || User::query()->where('nickname', $candidate)->exists());
+            try {
+                DB::transaction(fn () => $user->forceFill(['nickname' => $nickname])->save());
+                return;
+            } catch (UniqueConstraintViolationException $exception) {
+                // The unique index settles simultaneous registrations, even if the earlier lookup missed one.
+                $rejected[$nickname] = true;
+                if ($attempt === 4) {
+                    throw $exception;
+                }
+            }
         }
     }
 

@@ -109,6 +109,10 @@ O aviso contém protocolo, local, prioridade e link para o painel. O banco mant�
 3. Em **Novo chamado → Manual**, perfis que já podem anexar fotos encontram **Anexar fotos**, com câmera e galeria nos navegadores compatíveis. É possível conferir e remover fotos antes de registrar, até cinco por chamado, JPEG, PNG ou WebP de até 5 MB cada. O servidor confere os arquivos e só libera a visualização a perfis com acesso ao chamado. A abertura da Recepção mantém a regra sem fotos.
 4. Para homologar, teste no celular uma foto recém-tirada, mais duas da galeria, a remoção pela prévia e o registro. Confira as imagens no detalhe com uma conta autorizada. O envio múltiplo é do cadastro online; não use o modo offline como fila de fotos.
 
+## Apelidos de acesso
+
+Novos cadastros recebem um apelido curto baseado no nome real. Por exemplo, João Silva pode receber `joaos` e José Silva Sousa, `joses`. Quando a combinação não é adequada, o sistema usa outra inicial do próprio nome, o primeiro nome sozinho ou um apelido neutro. Se o apelido já estiver em uso, acrescenta apenas o número necessário (`joaos2`, `joaos3`). O apelido aparece ao salvar e na lista de funcionários. Contas existentes mantêm seu apelido, e o login por celular não muda.
+
 ## Chamados Off-line: abertura simplificada
 
 - No app, abra **Chamados Off-line**. O novo formulário mostra foto opcional (quando permitida para o perfil), título e descrição, nessa ordem. Os campos de classificação são preenchidos durante a triagem no servidor.

@@ -27,13 +27,8 @@ return new class extends Migration
                 $counts[$key] = ($counts[$key] ?? 0) + 1;
             }
 
-            $base = LoginIdentity::nickname($user->name);
-            $nickname = $base;
-            $suffix = 0;
-            while (isset($used[$nickname])) {
-                $nickname = $base.'.'.$user->id.($suffix ? '.'.$suffix : '');
-                $suffix++;
-            }
+            $nickname = LoginIdentity::availableNickname($user->name, static fn (string $candidate) =>
+                isset($used[$candidate]));
             $used[$nickname] = true;
             $pending[$user->id] = [$nickname, $key];
         }
