@@ -102,6 +102,30 @@ class User extends Authenticatable
         return in_array($permission, $this->profilePermissions(), true);
     }
 
+    public function canEditEmployee(User $employee): bool
+    {
+        return $this->allows('users.edit') && !$employee->isMasterAccount()
+            && (!$employee->isAdmin() || $this->is($employee))
+            && ($this->isAdmin() || ($this->sector_id !== null && (int) $this->sector_id === (int) $employee->sector_id));
+    }
+
+    public function canChangeEmployeeProfile(User $employee): bool
+    {
+        return $this->canEditEmployee($employee) && $this->isAdmin() && $this->allows('users.roles')
+            && !$employee->isAdmin() && !$this->is($employee);
+    }
+
+    public function canDisableEmployee(User $employee): bool
+    {
+        return $this->allows('users.disable') && !$employee->isMasterAccount() && !$employee->isAdmin()
+            && !$this->is($employee);
+    }
+
+    public function webCredentialStamp(): string
+    {
+        return hash_hmac('sha256', 'rancho.web-password:'.$this->getAuthPassword(), app('encrypter')->getKey());
+    }
+
     public function canAccessRegistry(): bool
     {
         return $this->isAdmin() || $this->allows('users.create') || $this->allows('users.edit') ||

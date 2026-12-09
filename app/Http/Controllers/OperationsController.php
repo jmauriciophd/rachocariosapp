@@ -114,27 +114,44 @@ final class OperationsController
     public function employee(Request $request, User $employee)
     {
         $actor = $request->user();
-        abort_unless($actor->allows('users.edit') && !$employee->isMasterAccount() && (!$employee->isAdmin() || $actor->id === $employee->id), 403);
+        abort_unless($actor->canEditEmployee($employee), 403);
+        abort_if($request->has('role') && !$actor->canChangeEmployeeProfile($employee), 403);
+        $profiles = AccessProfile::catalog()->reject(fn (AccessProfile $profile) => $profile->base_role === 'gestor');
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'phone' => LoginIdentity::phoneRules(),
+            'role' => ['sometimes', 'nullable', 'string', Rule::in($profiles->keys()->all())],
+            'sector_id' => ['sometimes', 'required', 'integer', Rule::exists('sectors', 'id')
+                ->when(!$actor->isAdmin(), fn ($rule) => $rule->where('id', $actor->sector_id))],
         ]);
+        $profile = $profiles->get($data['role'] ?? '');
         $phoneKey = LoginIdentity::phoneKey(LoginIdentity::phone($data['phone']));
         LoginIdentity::ensurePhoneAvailable($phoneKey, $employee->id);
 
         try {
-            DB::transaction(function () use ($actor, $employee, $data, $phoneKey) {
+            DB::transaction(function () use ($actor, $employee, $data, $phoneKey, $profile) {
                 $target = User::query()->lockForUpdate()->findOrFail($employee->id);
-                abort_if($target->isMasterAccount() || ($target->isAdmin() && $actor->id !== $target->id), 403);
-                $before = ['name' => $target->name];
-                $phoneChanged = $target->phone_login_key !== $phoneKey;
+                abort_unless($actor->canEditEmployee($target), 403);
+                abort_if($profile !== null && !$actor->canChangeEmployeeProfile($target), 403);
+                $before = $target->only(['name', 'role', 'access_profile_key', 'sector_id']);
+                $phoneChanged = $target->phone_login_key !== $phoneKey || $target->readablePhone() !== $data['phone'];
+                $role = $profile?->base_role ?? $target->role;
+                $sectorId = $data['sector_id'] ?? $target->sector_id;
+                if ($role === 'chefe' && $sectorId === null) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['sector_id' => 'Selecione um setor para o chefe.']);
+                }
                 if ($target->getRawOriginal('phone') !== null && $target->readablePhone() === null) {
                     // Discard only the in-memory original so Eloquent won't try to compare it by decrypting it.
                     $target->setRawAttributes(array_replace($target->getAttributes(), ['phone' => null]), true);
                 }
-                $target->fill($data)->forceFill(['phone_login_key' => $phoneKey])->save();
+                $target->fill(array_intersect_key($data, array_flip(['name', 'phone', 'sector_id'])));
+                if ($profile !== null) {
+                    $target->role = $profile->base_role;
+                    $target->access_profile_key = $profile->code === $profile->base_role ? null : $profile->code;
+                }
+                $target->forceFill(['phone_login_key' => $phoneKey])->save();
                 Operations::audit($actor, 'user.edited', $target->id, [
-                    'before' => $before, 'after' => ['name' => $target->name], 'phone_changed' => $phoneChanged,
+                    'before' => $before, 'after' => $target->only(array_keys($before)), 'phone_changed' => $phoneChanged,
                 ]);
             });
         } catch (UniqueConstraintViolationException $exception) {
@@ -144,10 +161,33 @@ final class OperationsController
         return back()->with('success', 'Dados do usuário atualizados.');
     }
 
+    public function resetEmployeePassword(Request $request, User $employee)
+    {
+        $actor = $request->user();
+        abort_unless($actor->canChangeEmployeeProfile($employee), 403);
+        $data = $request->validate([
+            'password' => [...LoginIdentity::passwordRules(false), 'confirmed'],
+        ], [
+            'password.confirmed' => 'As senhas precisam ser iguais.',
+            'password.size' => 'Use 6 caracteres, com letras e números.',
+            'password.regex' => 'Use 6 caracteres, com letras e números.',
+        ]);
+        DB::transaction(function () use ($actor, $employee, $data) {
+            $target = User::query()->lockForUpdate()->findOrFail($employee->id);
+            abort_unless($actor->canChangeEmployeeProfile($target), 403);
+            $target->password = $data['password'];
+            $target->setRememberToken(null);
+            $target->save();
+            $target->tokens()->delete();
+            Operations::audit($actor, 'user.password_reset', $target->id);
+        });
+        return back()->with('success', 'Senha redefinida. O funcionário precisa entrar novamente.');
+    }
+
     public function active(Request $request, User $employee)
     {
         $actor = $request->user();
-        abort_unless($actor->allows('users.disable') && !$employee->isMasterAccount() && !$employee->isAdmin() && $actor->id !== $employee->id, 403);
+        abort_unless($actor->canDisableEmployee($employee), 403);
         $active = (bool) $request->validate(['active' => 'required|boolean'])['active'];
         DB::transaction(function () use ($actor, $employee, $active) {
             $target = User::query()->lockForUpdate()->findOrFail($employee->id);

@@ -62,6 +62,7 @@ Route::middleware('guest')->group(function () {
         RateLimiter::clear($key);
         Auth::getProvider()->rehashPasswordIfRequired($user, ['password' => $data['password']]);
         Auth::login($user);
+        $request->session()->put('rancho.credential', $user->webCredentialStamp());
         $request->session()->regenerate();
         $device = Str::random(64);
         $request->session()->put([
@@ -154,6 +155,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/perfis', [OperationsController::class, 'createProfile'])->name('operations.profiles.create');
     Route::post('/perfis/{profile}', [OperationsController::class, 'updateProfile'])->name('operations.profiles.update');
     Route::post('/usuarios/{employee}/dados', [OperationsController::class, 'employee'])->name('operations.employee');
+    Route::post('/usuarios/{employee}/senha', [OperationsController::class, 'resetEmployeePassword'])
+        ->middleware('throttle:10,1,employee-password-reset')->name('operations.employee.password');
     Route::post('/usuarios/{employee}/situacao', [OperationsController::class, 'active'])->name('operations.employee.active');
     Route::post('/permissoes/{employee}', [OperationsController::class, 'savePermissions'])->name('operations.permissions.save');
     Route::get('/notificacoes', [OperationsController::class, 'notices'])->name('operations.notices');

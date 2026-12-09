@@ -86,7 +86,13 @@
             </header>
             <ul class="list-group list-group-flush">
                 @forelse($employees as $employee)
-                    @php($readablePhone = $employee->readablePhone())
+                    @php
+                        $readablePhone = $employee->readablePhone();
+                            $canEditEmployee = $registryUser->canEditEmployee($employee);
+                            $canChangeProfile = $registryUser->canChangeEmployeeProfile($employee);
+                            $canDisableEmployee = $registryUser->canDisableEmployee($employee);
+                            $employeeForm = 'employee-edit-'.$employee->id;
+                    @endphp
                     <li class="list-group-item">
                         <strong>{{ $employee->name }}</strong> · {{ $employee->profileName() }}
                         <div class="small text-break">
@@ -98,27 +104,65 @@
                                 · Acesso por celular não habilitado
                             @endif
                         </div>
-                        @if($registryUser->allows('users.edit') && (!$employee->isAdmin() || $registryUser->id === $employee->id))
-                        <form method="post" action="{{ route('operations.employee', $employee) }}" class="row g-2 mt-1">@csrf
-                            <label class="col-md-5">Nome<input class="form-control" name="name" value="{{ $employee->name }}" maxlength="100" required></label>
-                            <label class="col-md-5">Celular<input class="form-control" name="phone" type="tel" value="{{ $readablePhone }}" maxlength="25" required></label>
-                            <div><button class="btn btn-sm btn-outline-primary">Salvar dados</button></div>
-                        </form>
+                        @if($canEditEmployee)
+                            <form method="post" action="{{ route('operations.employee', $employee) }}" id="{{ $employeeForm }}" class="row g-2 mt-1">
+                                @csrf
+                                <label class="col-12 col-sm-6 col-lg-3">Nome
+                                    <input class="form-control" name="name" value="{{ $employee->name }}" maxlength="100" required>
+                                </label>
+                                <label class="col-12 col-sm-6 col-lg-3">Celular
+                                    <input class="form-control" name="phone" type="tel" value="{{ $readablePhone }}" maxlength="25" required>
+                                </label>
+                                <label class="col-12 col-sm-6 col-lg-3">Perfil
+                                    <select name="role" class="form-select" @disabled(!$canChangeProfile)>
+                                        @if(!$canChangeProfile || !$editableProfiles->has($employee->profileKey()))
+                                            <option value="" selected>{{ $employee->profileName() }}</option>
+                                        @endif
+                                        @if($canChangeProfile)
+                                            @foreach($editableProfiles as $profile)
+                                                <option value="{{ $profile->code }}" @selected($employee->profileKey() === $profile->code)>{{ $profile->name }}</option>
+                                            @endforeach
+                                        @endif
+                                    </select>
+                                </label>
+                                <label class="col-12 col-sm-6 col-lg-3">Setor
+                                    <select name="sector_id" class="form-select" required @disabled($employeeSectors->isEmpty())>
+                                        <option value="">Selecione</option>
+                                        @foreach($employeeSectors as $sector)
+                                            <option value="{{ $sector->id }}" @selected((int) $employee->sector_id === (int) $sector->id)>{{ $sector->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                            </form>
                         @endif
-                        @if($registryUser->allows('users.disable') && !$employee->isAdmin() && $registryUser->id !== $employee->id)
-                        <form method="post" action="{{ route('operations.employee.active', $employee) }}" class="mt-2">@csrf
-                            <button class="btn btn-sm btn-outline-secondary" name="active" value="{{ $employee->active ? 0 : 1 }}">{{ $employee->active ? 'Desativar conta' : 'Reativar conta' }}</button>
-                        </form>
+                        @if($canEditEmployee || $canDisableEmployee)
+                            <div class="d-flex flex-wrap align-items-start gap-2 mt-2">
+                                @if($canDisableEmployee)
+                                    <form method="post" action="{{ route('operations.employee.active', $employee) }}">
+                                        @csrf
+                                        <button class="btn btn-sm btn-outline-secondary" name="active" value="{{ $employee->active ? 0 : 1 }}">{{ $employee->active ? 'Desativar conta' : 'Reativar conta' }}</button>
+                                    </form>
+                                @endif
+                                @if($canEditEmployee)
+                                    <button class="btn btn-sm btn-primary" type="submit" form="{{ $employeeForm }}">Salvar</button>
+                                @endif
+                            </div>
                         @endif
-                        @if($registryUser->allows('users.edit') && ($registryUser->isAdmin() || !$employee->isAdmin()))
-                        <form method="post" action="{{ route('registries.employee-sector', $employee) }}" class="d-flex flex-wrap gap-2 mt-2">@csrf
-                            <label class="visually-hidden" for="employee-sector-{{ $employee->id }}">Setor de {{ $employee->name }}</label>
-                            <select class="form-select w-auto" id="employee-sector-{{ $employee->id }}" name="sector_id" required>
-                                <option value="">Sem setor</option>
-                                @foreach($sectors as $sector)<option value="{{ $sector->id }}" @selected((int) $employee->sector_id === $sector->id)>{{ $sector->name }}</option>@endforeach
-                            </select>
-                            <button class="btn btn-sm btn-outline-primary">Salvar setor</button>
-                        </form>
+                        @if($canChangeProfile)
+                            <details class="mt-2">
+                                <summary class="text-primary">Redefinir senha</summary>
+                                <form method="post" action="{{ route('operations.employee.password', $employee) }}" class="row g-2 mt-1 align-items-end">
+                                    @csrf
+                                    <div class="col-12 small text-secondary">Use 6 caracteres, com letras e números. O funcionário precisará entrar novamente.</div>
+                                    <label class="col-12 col-sm-5">Nova senha
+                                        <input class="form-control" name="password" type="password" minlength="6" maxlength="6" autocomplete="new-password" required>
+                                    </label>
+                                    <label class="col-12 col-sm-5">Confirmar nova senha
+                                        <input class="form-control" name="password_confirmation" type="password" minlength="6" maxlength="6" autocomplete="new-password" required>
+                                    </label>
+                                    <div class="col-auto"><button class="btn btn-sm btn-outline-primary">Confirmar redefinição</button></div>
+                                </form>
+                            </details>
                         @endif
                     </li>
                 @empty

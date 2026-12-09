@@ -39,8 +39,9 @@ class RegistryController
         $sectors = Sector::query()->orderBy('name')->get();
         $types = RequestType::query()->with('sector')->orderBy('name')->get();
         $profiles = $this->employeeProfiles($request->user());
+        $editableProfiles = AccessProfile::catalog()->reject(fn (AccessProfile $profile) => $profile->base_role === 'gestor');
         $employeeSectors = $request->user()->isAdmin() ? $sectors : $sectors->where('id', $request->user()->sector_id);
-        return view('registries', compact('employees', 'locations', 'sectors', 'types', 'profiles', 'employeeQuery', 'employeeSectors'));
+        return view('registries', compact('employees', 'locations', 'sectors', 'types', 'profiles', 'editableProfiles', 'employeeQuery', 'employeeSectors'));
     }
 
     public function employee(Request $request)
@@ -113,12 +114,18 @@ class RegistryController
 
     public function employeeSector(Request $request, User $employee)
     {
-        abort_unless($request->user()->allows('users.edit') && !$employee->isMasterAccount() && ($request->user()->isAdmin() || !$employee->isAdmin()), 403);
-        $data = $request->validate(['sector_id' => 'required|integer|exists:sectors,id']);
-        DB::transaction(function () use ($request, $employee, $data) {
-            $previous = $employee->sector_id;
-            $employee->update($data);
-            Operations::audit($request->user(), 'user.sector', $employee->id, ['before' => $previous, 'after' => $employee->sector_id]);
+        $actor = $request->user();
+        abort_unless($actor->canEditEmployee($employee), 403);
+        $data = $request->validate([
+            'sector_id' => ['required', 'integer', Rule::exists('sectors', 'id')
+                ->when(!$actor->isAdmin(), fn ($rule) => $rule->where('id', $actor->sector_id))],
+        ]);
+        DB::transaction(function () use ($actor, $employee, $data) {
+            $target = User::query()->lockForUpdate()->findOrFail($employee->id);
+            abort_unless($actor->canEditEmployee($target), 403);
+            $previous = $target->sector_id;
+            $target->update($data);
+            Operations::audit($actor, 'user.sector', $target->id, ['before' => $previous, 'after' => $target->sector_id]);
         });
 
         return back()->with('success', 'Setor do funcionário atualizado.');
