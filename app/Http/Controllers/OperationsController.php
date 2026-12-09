@@ -128,6 +128,10 @@ final class OperationsController
                 abort_if($target->isMasterAccount() || ($target->isAdmin() && $actor->id !== $target->id), 403);
                 $before = ['name' => $target->name];
                 $phoneChanged = $target->phone_login_key !== $phoneKey;
+                if ($target->getRawOriginal('phone') !== null && $target->readablePhone() === null) {
+                    // Discard only the in-memory original so Eloquent won't try to compare it by decrypting it.
+                    $target->setRawAttributes(array_replace($target->getAttributes(), ['phone' => null]), true);
+                }
                 $target->fill($data)->forceFill(['phone_login_key' => $phoneKey])->save();
                 Operations::audit($actor, 'user.edited', $target->id, [
                     'before' => $before, 'after' => ['name' => $target->name], 'phone_changed' => $phoneChanged,

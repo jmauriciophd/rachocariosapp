@@ -30,6 +30,15 @@ class User extends Authenticatable
         'settings.notifications' => 'Gerenciar notificações', 'knowledge.manage' => 'Gerenciar procedimentos',
     ];
 
+    public function readablePhone(): ?string
+    {
+        try {
+            return $this->phone;
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return null;
+        }
+    }
+
     public static function masterEmail(): string
     {
         return mb_strtolower(trim((string) config('hotel.master_email')));

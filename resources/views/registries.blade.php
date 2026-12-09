@@ -86,17 +86,22 @@
             </header>
             <ul class="list-group list-group-flush">
                 @forelse($employees as $employee)
+                    @php($readablePhone = $employee->readablePhone())
                     <li class="list-group-item">
                         <strong>{{ $employee->name }}</strong> · {{ $employee->profileName() }}
                         <div class="small text-break">
                             Apelido: {{ $employee->nickname ?? 'Não definido' }}
-                            @if($employee->phone) · {{ $employee->phone }} @endif
-                            @unless($employee->phone_login_key) · Acesso por celular não habilitado @endunless
+                            @if($readablePhone !== null) · {{ $readablePhone }} @endif
+                            @if($readablePhone === null && $employee->getRawOriginal('phone') !== null)
+                                · <span class="text-warning-emphasis">Celular precisa de revisão</span>
+                            @elseif(!$employee->phone_login_key)
+                                · Acesso por celular não habilitado
+                            @endif
                         </div>
                         @if($registryUser->allows('users.edit') && (!$employee->isAdmin() || $registryUser->id === $employee->id))
                         <form method="post" action="{{ route('operations.employee', $employee) }}" class="row g-2 mt-1">@csrf
                             <label class="col-md-5">Nome<input class="form-control" name="name" value="{{ $employee->name }}" maxlength="100" required></label>
-                            <label class="col-md-5">Celular<input class="form-control" name="phone" type="tel" value="{{ $employee->phone }}" maxlength="25" required></label>
+                            <label class="col-md-5">Celular<input class="form-control" name="phone" type="tel" value="{{ $readablePhone }}" maxlength="25" required></label>
                             <div><button class="btn btn-sm btn-outline-primary">Salvar dados</button></div>
                         </form>
                         @endif

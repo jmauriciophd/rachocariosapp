@@ -171,3 +171,18 @@ Novos cadastros recebem um apelido curto baseado no nome real. Por exemplo, Joã
 - **Fechar** no cabeçalho só fecha a janela de detalhes. **Fechar chamado** muda o status para Concluído e registra a data no histórico. Chamados concluídos saem da fila padrão e continuam disponíveis no filtro de status e em Relatórios; não são excluídos. Não há botão separado para arquivar.
 - Para encerrar por duplicidade, selecione na lista ou digite o protocolo de outro chamado aberto ao qual você tenha acesso, e registre a justificativa.
 - As ações de edição, prioridade e prazo respeitam o perfil e as permissões do gestor/administrador. A atribuição em chamado pendente de triagem exige prazo definido ou SLA configurado para sua prioridade.
+
+### Erro «The payload is invalid» após inserir usuários por SQL
+
+A coluna `users.phone` usa criptografia do Laravel. O login por celular também exige o índice `phone_login_key` criado pelo sistema. Prefira **Cadastros** ou o comando interativo `php artisan hotel:usuario` para cadastrar novas contas.
+
+Na pasta do projeto, usando a mesma configuração do site:
+
+1. Rode `php artisan hotel:corrigir-telefones` para simular e identificar registros afetados. O comando não imprime telefones.
+2. Faça um backup do banco e suspenda novas importações/edições de usuários durante o reparo.
+3. Rode `php artisan hotel:corrigir-telefones --aplicar`.
+4. Reabra **Cadastros** e verifique o acesso por celular de uma conta reparada.
+
+Para limitar a uma lista confirmada de usuários, acrescente `--id=42 --id=43` (exemplo) tanto na simulação quanto na execução. Não presuma que os últimos IDs pertencem ao lote.
+
+O comando corrige somente números reconhecíveis gravados em texto simples. Não altera contas Master, senhas ou apelidos. Números duplicados, índices divergentes e valores que não podem ser identificados ficam para revisão. Não gere uma nova `APP_KEY`: mantenha a chave original da instalação.

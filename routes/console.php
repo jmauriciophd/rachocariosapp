@@ -191,3 +191,4 @@ Artisan::command('hotel:setup {--validade= : Último dia de validade em AAAA-MM-
 
 
 require __DIR__.'/backup-console.php';
+require __DIR__.'/phone-repair-console.php';
