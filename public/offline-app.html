@@ -5,16 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#204b42">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-    <title>Rancho offline · Rancho dos Canários</title>
+    <title>Chamados Off-line · Rancho dos Canários</title>
     <link rel="stylesheet" href="assets/bootstrap.min.css">
     <link rel="stylesheet" href="assets/rancho-offline.css">
     <link rel="manifest" href="rancho.webmanifest">
     <link rel="apple-touch-icon" href="assets/rancho-marca-192.png">
     <script defer src="assets/rancho-app.js?v=4" data-worker="rancho-sw.js"></script>
-    <script defer src="assets/rancho-offline-operations.js?v=2"></script>
-    <script defer src="assets/ticket-quick-search.js?v=2"></script>
+    <script defer src="assets/rancho-offline-operations.js?v=3"></script>
     <script defer src="assets/rancho-offline-storage.js"></script>
-    <script defer src="assets/rancho-offline.js"></script>
+    <script defer src="assets/rancho-offline.js?v=2"></script>
 </head>
 <body>
 <main class="container rancho-offline-shell">
@@ -22,7 +21,7 @@
         <img class="rancho-offline-brand" src="assets/logo-rancho-completa.png" alt="Rancho dos Canários" width="160">
         <div>
             <p class="rancho-offline-kicker">Chamados da equipe</p>
-            <h1>Operação offline</h1>
+            <h1>Chamados Off-line</h1>
         </div>
     </header>
     <div class="rancho-offline-health" aria-label="Estado da conexão">
@@ -54,26 +53,10 @@
             <div><span class="rancho-offline-kicker">Conta neste aparelho</span><strong id="usuario"></strong></div>
             <button class="btn btn-outline-secondary" type="button" id="sair">Desconectar</button>
         </div>
-        <nav class="rancho-offline-actions" aria-label="Operação offline">
-            <a class="btn btn-outline-primary" href="#offline-chamados">Meus chamados</a>
+        <nav class="rancho-offline-actions" aria-label="Chamados Off-line">
             <a class="btn btn-outline-primary" id="offline-new-link" href="#novo-chamado" hidden>Novo chamado</a>
             <a class="btn btn-outline-primary" href="#offline-pendencias">Envios pendentes</a>
         </nav>
-        <h2 id="offline-chamados" class="h5">Meus chamados sincronizados</h2>
-        <div data-quick-search class="my-2">
-            <label class="form-label" for="offline-find-ticket">Pesquisar chamados sincronizados</label>
-            <div class="d-flex gap-2 mb-2">
-                <input class="form-control" id="offline-find-ticket" type="search" maxlength="100" aria-controls="offline-find-ticket-suggestions" aria-expanded="false" data-quick-query>
-                <button type="button" class="btn btn-primary rounded-circle flex-shrink-0 p-2 lh-1" title="Pesquisar chamados sincronizados" aria-label="Pesquisar chamados sincronizados" data-quick-local-submit><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5 M5 12l7-7 7 7"/></svg></button>
-            </div>
-            <div id="offline-find-ticket-suggestions" data-quick-suggestions hidden>
-                <p class="small text-secondary mb-1">Sugestões de chamados</p>
-                <button type="button" class="btn btn-sm btn-outline-secondary me-1 mb-1" data-quick-term="ar-condicionado">Ar-condicionado</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary me-1 mb-1" data-quick-term="vazamento">Vazamento</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary me-1 mb-1" data-quick-term="iluminação">Iluminação</button>
-            </div>
-        </div>
-        <div id="offline-tickets" class="vstack gap-2 mb-3"></div>
         <form id="offline-note" class="border rounded p-3 mb-3" hidden>
             <h3 class="h6" id="offline-note-heading">Registrar andamento</h3>
             <label class="d-block mb-2">Andamento<textarea class="form-control" name="note" rows="3" maxlength="2000" required></textarea></label>
@@ -81,59 +64,15 @@
             <button class="btn btn-primary">Guardar andamento</button>
             <button class="btn btn-outline-secondary" id="offline-note-close" type="button">Cancelar</button>
         </form>
-        <details class="mb-4">
-            <summary class="h5">Procedimentos sincronizados</summary>
-            <div data-quick-search class="my-2">
-            <label class="form-label" for="offline-find-knowledge">Pesquisar procedimentos sincronizados</label>
-            <div class="d-flex gap-2 mb-2">
-                <input class="form-control" id="offline-find-knowledge" type="search" maxlength="100" aria-controls="offline-find-knowledge-suggestions" aria-expanded="false" data-quick-query>
-                <button type="button" class="btn btn-primary rounded-circle flex-shrink-0 p-2 lh-1" title="Pesquisar procedimentos sincronizados" aria-label="Pesquisar procedimentos sincronizados" data-quick-local-submit><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5 M5 12l7-7 7 7"/></svg></button>
-            </div>
-            <div id="offline-find-knowledge-suggestions" data-quick-suggestions hidden>
-                <p class="small text-secondary mb-1">Sugestões de procedimentos</p>
-                <button type="button" class="btn btn-sm btn-outline-secondary me-1 mb-1" data-quick-term="manutenção">Manutenção</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary me-1 mb-1" data-quick-term="limpeza">Limpeza</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary me-1 mb-1" data-quick-term="segurança">Segurança</button>
-            </div>
-        </div>
-            <div id="offline-knowledge" class="vstack gap-2"></div>
-        </details>
         <form id="novo-chamado" class="gap-3" hidden>
             <h2 class="h5 mb-0">Abrir chamado</h2>
-            <fieldset class="d-grid gap-3" id="offline-advanced">
-            <label>Local cadastrado
-                <select class="form-select" name="hotel_location_id"><option value="">Informar local manualmente</option></select>
-            </label>
-            <label>Área
-                <select class="form-select" name="area" required></select>
-            </label>
-            <label>Local
-                <input class="form-control" name="location" maxlength="100" required>
-            </label>
-            <label id="ocupacao">Ocupação da suíte
-                <select class="form-select" name="occupancy">
-                    <option value="">Selecione</option>
-                    <option value="ocupado">Ocupada</option>
-                    <option value="livre">Livre</option>
-                </select>
-            </label>
-            <label>Tipo de solicitação
-                <select class="form-select" name="request_type_id" required></select>
-            </label>
-            <label>Categoria
-                <select class="form-select" name="category" required></select>
-            </label>
-            <label>Prioridade
-                <select class="form-select" name="priority" required></select>
-            </label>
-            </fieldset>
+            <label id="offline-photo">Foto opcional<input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
             <label>Título
                 <input class="form-control" name="title" maxlength="150" required>
             </label>
             <label>Descrição
                 <textarea class="form-control" name="description" rows="4" maxlength="2000" required></textarea>
             </label>
-            <label id="offline-photo">Foto opcional<input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
             <button class="btn btn-primary" type="submit">Registrar chamado</button>
         </form>
         <h2 id="offline-pendencias" class="h5 mt-4">Envios pendentes</h2>
@@ -144,7 +83,7 @@
         <a class="btn btn-outline-primary" href="login">Consultar acesso ou renovar licença</a>
         <button class="btn btn-outline-secondary" type="button" id="sair-bloqueio">Sair deste aparelho</button>
     </section>
-    <noscript>Ative o JavaScript para usar o cadastro offline.</noscript>
+    <noscript>Ative o JavaScript para usar Chamados Off-line.</noscript>
 </main>
 </body>
 </html>

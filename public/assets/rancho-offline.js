@@ -148,53 +148,16 @@
     }
 
     async function saveDraft(snapshot, data, file, kind = 'create', protocol = null) {
-        const attachment = await fileRecord(file);
+        const revision = editing?.kind === kind && editing?.protocol === protocol ? editing : null;
+        const keepAttachment = kind === 'note' || snapshot.access?.intake !== true;
+        const attachment = await fileRecord(file) ?? (keepAttachment ? revision?.attachment : null) ?? null;
         const encrypted = await encrypt(snapshot.user.id, {fields: data, attachment});
         if (!await check(snapshot)) return false;
         await access('drafts', 'readwrite', store => store.put({
-            id: editing?.kind === kind && editing?.protocol === protocol ? editing.id : crypto.randomUUID(), account: snapshot.user.id, kind, protocol, ...encrypted,
+            id: revision?.id ?? crypto.randomUUID(), account: snapshot.user.id, kind, protocol, ...encrypted,
         }));
         editing = null;
         return true;
-    }
-
-    function options(field, values, empty = 'Selecione') {
-        const selected = field.value;
-        field.replaceChildren(new Option(empty, ''), ...values.map(([value, label]) => new Option(label, value)));
-        if ([...field.options].some(option => option.value === selected)) field.value = selected;
-    }
-
-    function syncLocation() {
-        const fields = form.elements;
-        if (session?.access?.intake) return;
-        const location = session?.catalogs.locations.find(item => String(item.id) === fields.hotel_location_id.value);
-        if (location) {
-            fields.area.value = location.area;
-            fields.location.value = location.name;
-        }
-        fields.area.disabled = !!location;
-        fields.location.readOnly = !!location;
-        const suite = fields.area.value === 'suites';
-        app('ocupacao').hidden = !suite;
-        fields.occupancy.required = suite;
-        fields.occupancy.disabled = !suite;
-    }
-
-    function catalogs(snapshot) {
-        const data = snapshot.catalogs;
-        const intake = snapshot.access?.intake === true;
-        app('offline-advanced').hidden = intake;
-        app('offline-advanced').disabled = intake;
-        app('offline-photo').hidden = intake;
-        form.elements.photo.disabled = intake;
-        form.hidden = snapshot.access?.create === false;
-        const fields = form.elements;
-        options(fields.hotel_location_id, data.locations.map(item => [item.id, item.name]), 'Informar local manualmente');
-        options(fields.area, Object.entries(data.areas));
-        options(fields.category, Object.entries(data.categories));
-        options(fields.request_type_id, data.types.map(item => [item.id, item.name]));
-        options(fields.priority, Object.entries(data.priorities));
-        syncLocation();
     }
 
     async function list(snapshot) {
@@ -215,17 +178,18 @@
                         const decoded = await decrypt(draft);
                         const fields = decoded.fields ?? decoded;
                         if (!session || session.user.id !== draft.account || app('cadastro').hidden) return;
-                        editing = {id: draft.id, kind: draft.kind || 'create', protocol: draft.protocol ?? null};
+                        editing = {id: draft.id, kind: draft.kind || 'create', protocol: draft.protocol ?? null, attachment: decoded.attachment};
                         if (draft.kind === 'note') {
                             operational.openNote(draft.protocol, fields.note);
                         } else {
                             for (const [name, value] of Object.entries(fields)) {
                                 if (form.elements[name]) form.elements[name].value = value;
                             }
-                            syncLocation();
                             form.elements.title.focus();
                         }
-                        if (decoded.attachment) show('cadastro', 'Selecione novamente o anexo, se necessário.');
+                        if (decoded.attachment && (draft.kind === 'note' || session.access?.intake !== true)) {
+                            show('cadastro', 'O anexo salvo será mantido se você não selecionar outro.');
+                        }
                     } catch {
                         show('cadastro', 'Não foi possível recuperar o rascunho.');
                     }
@@ -244,13 +208,12 @@
 
     async function openCadastro(snapshot, text = '') {
         if (!await check(snapshot)) return false;
-        catalogs(snapshot);
+        const hidePhoto = snapshot.access?.intake === true;
+        app('offline-photo').hidden = hidePhoto;
+        form.elements.photo.disabled = hidePhoto;
         app('usuario').textContent = snapshot.user.name;
         navigate('cadastro');
         show('cadastro', text);
-        const cached = await access('snapshots', 'readonly', store => store.get(snapshot.user.id));
-        const localData = cached ? await decrypt(cached) : {};
-        if (session === snapshot && !signingOut) operational.render(localData);
         app('offline-new-link').hidden = !snapshot.access?.create;
         app('novo-chamado').hidden = !snapshot.access?.create;
         app('novo-chamado').classList.toggle('d-grid', Boolean(snapshot.access?.create));
@@ -382,8 +345,6 @@
         }
     });
 
-    form.elements.area.addEventListener('change', syncLocation);
-    form.elements.hotel_location_id.addEventListener('change', syncLocation);
     form.addEventListener('submit', async event => {
         event.preventDefault();
         const button = event.submitter;
@@ -395,10 +356,10 @@
             const body = new FormData(form);
             const photo = body.get('photo');
             body.delete('photo');
-            if (!await saveDraft(snapshot, Object.fromEntries(body), photo)) return;
+            const fields = {title: body.get('title'), description: body.get('description'), offline_intake: '1'};
+            if (!await saveDraft(snapshot, fields, photo)) return;
             if (session !== snapshot || signingOut) return;
             form.reset();
-            syncLocation();
             show('cadastro', 'Salvo neste aparelho. Aguardando protocolo do servidor.');
             await list(snapshot);
             await synchronize();
@@ -408,6 +369,10 @@
         } finally {
             button.disabled = false;
         }
+    });
+
+    app('offline-note-close').addEventListener('click', () => {
+        if (editing?.kind === 'note') editing = null;
     });
 
     operational.note(async (event, protocol, body) => {
@@ -491,7 +456,7 @@
     async function start() {
         operational.connectivity(navigator.onLine && !offlineFallback);
         if (!isSecureContext || !crypto.subtle) {
-            show('bloqueio', 'Abra o endereço HTTPS do Rancho para habilitar o cadastro offline.');
+            show('bloqueio', 'Abra o endereço HTTPS do Rancho para habilitar Chamados Off-line.');
             return;
         }
         if (session?.token) {

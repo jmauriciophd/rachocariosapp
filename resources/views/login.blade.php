@@ -21,7 +21,7 @@
                 <div><label for="password" class="form-label">Senha</label>
                     <input id="password" name="password" type="password" class="form-control" autocomplete="current-password" required></div>
                 <button class="btn btn-primary mt-2">Entrar</button>
-                <a class="btn btn-outline-primary" href="{{ route('mobile.login') }}">Cadastro offline</a>
+                <a class="btn btn-outline-primary" href="{{ route('mobile.login') }}">Chamados Off-line</a>
             </form>
         </div>
     </section>

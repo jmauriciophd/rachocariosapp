@@ -5,7 +5,7 @@
     @if($localAi)<span class="badge text-bg-secondary" id="ai-status-badge">IA · verificando</span>@endif
     <span class="badge text-bg-secondary" id="sync-status-badge">Sincronização · painel</span>
     <a href="{{ route('operations.notices') }}" class="ms-1">Notificações <strong id="operations-unread" hidden></strong></a>
-    <a href="{{ route('mobile.create') }}" class="ms-1">Operação offline</a>
+    <a href="{{ route('mobile.create') }}" class="ms-1">Chamados Off-line</a>
     <button type="button" class="btn btn-sm btn-outline-primary" data-install-app>Instalar aplicativo</button>
 </div>
 <script defer src="{{ asset('assets/operations.js') }}?v=3"></script>

@@ -97,7 +97,7 @@
             </p>
             <p class="small" data-rancho-offline-controls hidden>
                 <button type="button" class="btn btn-sm btn-outline-primary" data-rancho-offline-prepare>Preparar acesso offline</button>
-                <a href="{{ route('mobile.create') }}">Abrir operação offline</a>
+                <a href="{{ route('mobile.create') }}">Chamados Off-line</a>
                 <span role="status" data-rancho-offline-status></span>
             </p>
             @include('license-warning')

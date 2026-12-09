@@ -108,3 +108,9 @@ O aviso contém protocolo, local, prioridade e link para o painel. O banco mant�
 2. Confira no PHP que atende ao Apache, não só no PHP de terminal: `upload_max_filesize = 5M` ou mais, `post_max_size = 32M` ou mais e `max_file_uploads = 5` ou mais. Reinicie o Apache depois de alterar o `php.ini`. Se houver proxy, verifique também o limite do corpo da requisição.
 3. Em **Novo chamado → Manual**, perfis que já podem anexar fotos encontram **Anexar fotos**, com câmera e galeria nos navegadores compatíveis. É possível conferir e remover fotos antes de registrar, até cinco por chamado, JPEG, PNG ou WebP de até 5 MB cada. O servidor confere os arquivos e só libera a visualização a perfis com acesso ao chamado. A abertura da Recepção mantém a regra sem fotos.
 4. Para homologar, teste no celular uma foto recém-tirada, mais duas da galeria, a remoção pela prévia e o registro. Confira as imagens no detalhe com uma conta autorizada. O envio múltiplo é do cadastro online; não use o modo offline como fila de fotos.
+
+## Chamados Off-line: abertura simplificada
+
+- No app, abra **Chamados Off-line**. O novo formulário mostra foto opcional (quando permitida para o perfil), título e descrição, nessa ordem. Os campos de classificação são preenchidos durante a triagem no servidor.
+- Quando a rede voltar, o sistema envia os registros guardados neste aparelho. A lista de pendências foi mantida; os chamados e procedimentos continuam disponíveis no sistema conectado. Rascunhos já guardados continuam na fila.
+- O ajuste não cria migração. Ao atualizar o servidor, feche todas as janelas do aplicativo e reabra com conexão para receber a nova tela; não limpe os dados do app, pois isso removeria rascunhos locais.

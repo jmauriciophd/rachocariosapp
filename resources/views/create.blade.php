@@ -5,7 +5,7 @@
 <div class="d-flex flex-wrap gap-2 mb-3" aria-label="Modo de cadastro">
     <button type="button" class="btn btn-outline-primary" id="mode-ai" aria-pressed="true">Com IA</button>
     <button type="button" class="btn btn-outline-primary" id="mode-manual" aria-pressed="false">Manual</button>
-    <a class="btn btn-outline-primary" href="{{ route('mobile.create') }}">Cadastro offline</a>
+    <a class="btn btn-outline-primary" href="{{ route('mobile.create') }}">Chamados Off-line</a>
 </div>
 <section class="surface p-3 p-md-4 mb-3" id="ai-panel" data-url="{{ route('tickets.ai') }}">
     <label for="ai-input" class="form-label">Relato ou transcrição</label>

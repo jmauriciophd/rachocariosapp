@@ -37,7 +37,7 @@ final class SystemSearchController
             ['Permissões', 'perfis acesso papéis usuários', 'operations.permissions', [], $user->isAdmin() && $user->allows('users.roles')],
             ['Regras operacionais', 'categorias status sla', 'operations.rules', [], $user->allows('settings.categories') || $user->allows('settings.status') || $user->allows('settings.sla')],
             ['Notificações', 'avisos alertas', 'operations.notices', [], true],
-            ['Operação offline', 'cadastro sincronização aplicativo sem conexão', 'mobile.create', [], true],
+            ['Chamados Off-line', 'cadastro sincronização aplicativo sem conexão', 'mobile.create', [], true],
         ])->filter(fn ($entry) => $entry[4] && ($needle === '' || str_contains($normalize($entry[0].' '.$entry[1]), $needle)));
 
         $tickets = $articles = collect();

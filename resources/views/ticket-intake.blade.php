@@ -53,8 +53,8 @@
         </fieldset>
     @endif
     <button type="submit" class="btn btn-primary" data-note-fallback>Registrar</button>
-    <a class="small" data-intake-offline hidden href="{{ route('mobile.create') }}">Sem conexão? Abrir cadastro offline</a>
-    <noscript><a class="small ms-2" href="{{ route('mobile.create') }}">Cadastro offline</a></noscript>
+    <a class="small" data-intake-offline hidden href="{{ route('mobile.create') }}">Sem conexão? Chamados Off-line</a>
+    <noscript><a class="small ms-2" href="{{ route('mobile.create') }}">Chamados Off-line</a></noscript>
 </form>
 <script defer src="{{ asset('assets/ticket-note.js') }}?v=2"></script>
 @if(auth()->user()->role !== 'recepcao')
