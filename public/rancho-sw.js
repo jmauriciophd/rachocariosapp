@@ -68,7 +68,12 @@ self.addEventListener('fetch', event => {
         event.respondWith(fallback());
         return;
     }
-    event.respondWith(fetch(request).then(response =>
+    // A new login needs the server's current CSRF token, never a cached form.
+    const freshLogin = request.mode === 'navigate' &&
+        resource.pathname.replace(/\/$/, '') === new URL('entrar', scope).pathname;
+    const online = freshLogin ? fetch(request, {cache: 'no-store'}) : fetch(request);
+
+    event.respondWith(online.then(response =>
         request.mode === 'navigate' && [502, 503, 504].includes(response.status)
             ? fallback() : response
     ).catch(fallback));
