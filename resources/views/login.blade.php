@@ -23,6 +23,7 @@
                 <button class="btn btn-primary mt-2">Entrar</button>
                 <a class="btn btn-outline-primary" href="{{ route('mobile.login') }}">Chamados Off-line</a>
             </form>
+            <p class="mt-3"><a href="{{ route('mobile.setup') }}">Primeiro acesso? Guia e certificado</a></p>
         </div>
     </section>
 </main>

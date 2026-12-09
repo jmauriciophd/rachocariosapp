@@ -27,13 +27,19 @@ class RegistryController
     {
         abort_unless($request->user()->canAccessRegistry(), 403);
 
-        $employees = User::query()->employees()->orderBy('name')->paginate(15, ['*'], 'funcionarios')->withQueryString();
+        $employeeQuery = $request->query('buscar_funcionario');
+        $employeeQuery = is_string($employeeQuery) ? mb_substr(trim($employeeQuery), 0, 100) : '';
+        $employees = User::query()->employees()
+            ->when($employeeQuery !== '', function ($query) use ($employeeQuery) {
+                $term = '%'.$employeeQuery.'%';
+                $query->where(fn ($match) => $match->whereLike('name', $term)->orWhereLike('nickname', $term));
+            })->orderBy('name')->paginate(15, ['*'], 'funcionarios')->withQueryString();
         $locations = HotelLocation::query()->orderBy('name')->paginate(15, ['*'], 'locais')->withQueryString();
 
         $sectors = Sector::query()->orderBy('name')->get();
         $types = RequestType::query()->with('sector')->orderBy('name')->get();
         $profiles = $this->employeeProfiles($request->user());
-        return view('registries', compact('employees', 'locations', 'sectors', 'types', 'profiles'));
+        return view('registries', compact('employees', 'locations', 'sectors', 'types', 'profiles', 'employeeQuery'));
     }
 
     public function employee(Request $request)

@@ -18,7 +18,7 @@
             <textarea class="form-control mb-3" id="codigo-licenca" name="codigo_licenca" rows="3" maxlength="8192" required></textarea>
             <button class="btn btn-primary">Ativar licença</button>
         </form>
-        <p class="mt-3"><a href="{{ route('mobile.login') }}">Chamados Off-line</a> · <a href="{{ route('login') }}">Acesso da equipe</a></p>
+        <p class="mt-3"><a href="{{ route('mobile.login') }}">Chamados Off-line</a> · <a href="{{ route('login') }}">Acesso da equipe</a> · <a href="{{ route('mobile.setup') }}">Guia e certificado</a></p>
     </main>
 </body>
 </html>

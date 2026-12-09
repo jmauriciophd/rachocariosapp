@@ -1,0 +1,54 @@
+.rancho-guide,.rancho-setup { --guide-green:#275e54; --guide-deep:#17443b; --guide-light:#e0f2eb; }
+.rancho-guide {
+    box-sizing:border-box; margin:auto; width:min(32rem,calc(100% - 1.5rem)); max-height:calc(100dvh - 1.5rem); overflow:auto;
+    padding:clamp(1rem,4.5vw,1.8rem); border:1px solid #7bb0a2; border-radius:1.15rem;
+    background:var(--guide-green); color:white; box-shadow:0 16px 55px #061c1960;
+}
+.rancho-guide::backdrop { background:#102a26ad; }
+.rancho-guide [hidden],.rancho-guide-launch[hidden] { display:none !important; }
+.rancho-guide-head { display:flex; justify-content:space-between; gap:1rem; align-items:flex-start; }
+.rancho-guide-head h2,.rancho-guide-step h3,.rancho-setup-hero h1 { margin:.2rem 0; color:inherit; }
+.rancho-guide-head h2 { font-size:1.25rem; }
+.rancho-guide-kicker { margin:0; font-size:.72rem; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
+.rancho-guide-count { margin:1rem 0 .25rem; font-size:.9rem; }
+.rancho-guide-progress { display:block; width:100%; height:.55rem; border:0; border-radius:1rem; overflow:hidden; background:var(--guide-deep); accent-color:var(--guide-light); }
+.rancho-guide-progress::-webkit-progress-bar { background:var(--guide-deep); }
+.rancho-guide-progress::-webkit-progress-value { background:var(--guide-light); }
+.rancho-guide-progress::-moz-progress-bar { background:var(--guide-light); }
+.rancho-guide-step { margin:.9rem 0 1.1rem; min-height:10.5rem; }
+.rancho-guide-step h3 { font-size:1.35rem; margin:.55rem 0 .35rem; }
+.rancho-guide-step p { margin:0 0 .65rem; line-height:1.5; }
+.rancho-guide-icon { display:inline-grid; place-items:center; width:2.65rem; height:2.65rem; border:1px solid #a0c9bd; border-radius:.75rem; background:var(--guide-deep); }
+.rancho-guide svg,.rancho-guide-launch svg,.rancho-setup svg { width:1.25rem; height:1.25rem; flex-shrink:0; vertical-align:middle; }
+.rancho-guide-controls { display:flex; justify-content:space-between; gap:.75rem; }
+.rancho-guide-primary,.rancho-guide-secondary,.rancho-guide-dismiss,.rancho-guide-skip,.rancho-guide-launch {
+    display:inline-flex; align-items:center; justify-content:center; gap:.4rem; min-height:44px;
+    padding:.45rem .75rem; border:1px solid transparent; border-radius:.55rem; font:inherit; font-weight:700; cursor:pointer;
+}
+.rancho-guide-dismiss { min-width:44px; padding:0; font-size:1.5rem; }
+.rancho-guide-secondary,.rancho-guide-dismiss,.rancho-guide-skip { background:transparent; color:white; border-color:#a0c9bd; }
+.rancho-guide-secondary:disabled { opacity:.55; cursor:default; }
+.rancho-guide-primary { background:#fff; color:#17443b; text-decoration:none; }
+.rancho-guide-skip { margin-top:.4rem; border:0; padding-left:0; text-decoration:underline; font-weight:500; }
+.rancho-guide a.rancho-guide-link { display:inline-flex; align-items:center; gap:.4rem; color:#fff; text-decoration:underline; min-height:44px; }
+.rancho-guide :is(button,a):focus-visible { outline:2px solid #fff; outline-offset:3px; }
+.rancho-guide-step h3:focus { outline:none; }
+.rancho-guide-entry { display:flex; justify-content:flex-end; margin:0 0 .45rem; }
+.rancho-guide-launch { background:#e8f2ee; color:#17443b; border-color:#b7d2c8; font-size:.88rem; }
+.rancho-setup { width:min(100% - 1.5rem,44rem); margin:1.2rem auto; color:#173b32; }
+.rancho-setup-hero,.rancho-setup-panel { border-radius:1rem; margin:.85rem 0; padding:clamp(.9rem,4vw,1.5rem); }
+.rancho-setup-hero { background:var(--guide-green); color:white; }
+.rancho-setup-hero h1 { font-size:clamp(1.5rem,4.8vw,2.15rem); }
+.rancho-setup-hero p:last-child { margin:.6rem 0 0; }
+.rancho-setup-panel { background:#fff; border:1px solid #c4dcd5; }
+.rancho-setup-panel h2 { font-size:1.2rem; }
+.rancho-setup-panel details { padding:.6rem 0; border-top:1px solid #c4dcd5; }
+.rancho-setup-panel summary { font-weight:700; cursor:pointer; }
+.rancho-setup-panel .rancho-guide-primary { background:var(--guide-green); color:white; }
+.rancho-setup-fingerprint { overflow-wrap:anywhere; }
+.dashboard > .main-panel { box-sizing:border-box; min-width:0; }
+.rancho-guide-search { scroll-margin-top:120px; }
+.rancho-guide-search label { display:block; }
+.rancho-guide-search-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.5rem; }
+.rancho-guide-search-row input { box-sizing:border-box; min-width:0; width:100%; }
+.rancho-guide-search-row button { min-height:43px; }

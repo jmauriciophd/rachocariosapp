@@ -10,6 +10,8 @@ use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\TicketAiController;
 use Illuminate\Support\Facades\Log;
 use App\Http\Controllers\LicenseController;
+use App\Http\Controllers\MobileSetupController;
+use App\Http\Middleware\RequireRanchoLicense;
 use App\Http\Controllers\OperationsController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AssistantMcpController;
@@ -27,6 +29,10 @@ use Illuminate\Validation\ValidationException;
 
 Route::get('/login', fn () => response()->file(public_path('offline-app.html')))->name('mobile.login');
 Route::get('/cadastro', fn () => response()->file(public_path('offline-app.html')))->name('mobile.create');
+Route::get('/primeiro-acesso', [MobileSetupController::class, 'show'])
+    ->withoutMiddleware(RequireRanchoLicense::class)->middleware('throttle:30,1,mobile-setup')->name('mobile.setup');
+Route::get('/primeiro-acesso/certificado', [MobileSetupController::class, 'certificate'])
+    ->withoutMiddleware(RequireRanchoLicense::class)->middleware('throttle:15,1,mobile-certificate')->name('mobile.setup.certificate');
 Route::get('/licenca/renovar', [LicenseController::class, 'show'])->name('licenca.show');
 Route::post('/licenca/renovar', [LicenseController::class, 'renew'])
     ->middleware('throttle:8,1,license-renew')->name('licenca.renovar');

@@ -218,6 +218,9 @@
         app('novo-chamado').hidden = !snapshot.access?.create;
         app('novo-chamado').classList.toggle('d-grid', Boolean(snapshot.access?.create));
         await list(snapshot);
+        if (session === snapshot && !signingOut) {
+            document.dispatchEvent(new CustomEvent('rancho:guide-ready', {detail: {account: snapshot.user.id}}));
+        }
         return true;
     }
 
@@ -432,6 +435,7 @@
         login.toggleAttribute('hidden', !online);
         login.classList.toggle('d-grid', online);
         app('offline-online-login').hidden = !online;
+        app('offline-setup-link').hidden = !online;
         show('acesso', online ? '' : 'Este aparelho ainda não está pronto para uso offline. Conecte-se ao Rancho e entre pelo app uma vez.');
     }
     app('offline-online-login').addEventListener('click', event => {

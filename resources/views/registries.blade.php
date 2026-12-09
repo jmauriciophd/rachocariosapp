@@ -60,6 +60,15 @@
         @endif
         <div class="surface registry-results p-3 p-md-4">
             <h2 class="h5" @unless($registryUser->allows('users.create')) id="employees-heading" @endunless>Funcionários cadastrados</h2>
+            <form method="get" action="{{ route('registries.index') }}#busca-funcionarios" class="rancho-guide-search mb-3" id="busca-funcionarios" role="search">
+                <input type="hidden" name="secao" value="funcionarios">
+                <label class="form-label" for="buscar-funcionario">Buscar funcionário</label>
+                <div class="rancho-guide-search-row">
+                    <input class="form-control" type="search" name="buscar_funcionario" id="buscar-funcionario" maxlength="100" value="{{ $employeeQuery }}" placeholder="Nome ou apelido">
+                    <button type="submit" class="btn btn-outline-primary">Buscar</button>
+                </div>
+                @if($employeeQuery !== '')<a class="small" href="{{ route('registries.index', ['secao' => 'funcionarios']) }}#busca-funcionarios">Limpar busca</a>@endif
+            </form>
             <ul class="list-group list-group-flush">
                 @forelse($employees as $employee)
                     <li class="list-group-item">

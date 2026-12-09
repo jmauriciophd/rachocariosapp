@@ -114,3 +114,18 @@ O aviso contém protocolo, local, prioridade e link para o painel. O banco mant�
 - No app, abra **Chamados Off-line**. O novo formulário mostra foto opcional (quando permitida para o perfil), título e descrição, nessa ordem. Os campos de classificação são preenchidos durante a triagem no servidor.
 - Quando a rede voltar, o sistema envia os registros guardados neste aparelho. A lista de pendências foi mantida; os chamados e procedimentos continuam disponíveis no sistema conectado. Rascunhos já guardados continuam na fila.
 - O ajuste não cria migração. Ao atualizar o servidor, feche todas as janelas do aplicativo e reabra com conexão para receber a nova tela; não limpe os dados do app, pois isso removeria rascunhos locais.
+
+## Guia de primeiro acesso pelo celular
+
+- No primeiro acesso autenticado em tela móvel, o guia aparece conforme as permissões da conta. É possível fechar e reabrir pelo botão **Guia do primeiro acesso**. O app de **Chamados Off-line** também tem uma orientação própria. Não há migração nova nesta atualização.
+- O link **Primeiro acesso? Guia e certificado** aparece antes do login. Se o ambiente usa uma CA privada, copie **somente** o arquivo público `rancho-ca.cer` para `storage/app/private/rancho-ca.cer` na raiz do projeto. O instalador do Rancho costuma gerar esse arquivo em `%LOCALAPPDATA%\RanchoCanarios\tls\rancho-ca.cer`, no perfil Windows que executou a instalação. Confirme que é a CA da instalação atual. Nunca copie a chave privada nem o certificado do servidor nesse caminho. Com certificado já confiável no aparelho, não é preciso instalar ou publicar a CA.
+- Exemplo no PowerShell, a partir da raiz do projeto:
+
+  ```powershell
+  New-Item -ItemType Directory -Force .\storage\app\private | Out-Null
+  Copy-Item "${env:LOCALAPPDATA}\RanchoCanarios\tls\rancho-ca.cer" .\storage\app\private\rancho-ca.cer
+  Get-FileHash .\storage\app\private\rancho-ca.cer -Algorithm SHA256
+  ```
+
+- A página **/primeiro-acesso** mostra a impressão digital SHA-256 e libera o download só se o arquivo for um certificado raiz válido. Se o celular ainda não confia no HTTPS do Rancho, distribua antecipadamente o certificado público e a impressão digital por canal oficial já confiável. Não contorne o aviso do navegador nem publique uma versão HTTP do download. Se o arquivo de origem estiver em PEM, compare com a impressão da página ou do arquivo DER baixado: o hash do arquivo textual PEM difere do certificado DER.
+- Depois da atualização, feche e reabra o app conectado. Não limpe os dados, para preservar os rascunhos locais.

@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="{{ asset('assets/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/hotel.css') }}?v={{ filemtime(public_path('assets/hotel.css')) }}">
     <link rel="stylesheet" href="{{ asset('assets/painel-rancho.css') }}?v={{ filemtime(public_path('assets/painel-rancho.css')) }}">
+    <link rel="stylesheet" href="{{ asset('assets/rancho-guide.css') }}?v=1">
+    <script defer src="{{ asset('assets/rancho-guide.js') }}?v=1"></script>
     @auth
         @if(auth()->user()->isAdmin())
             <script defer src="{{ asset('assets/alertas-rancho.js') }}?v=2"></script>
@@ -88,6 +90,7 @@
             <script defer src="{{ asset('assets/ticket-dialog.js') }}?v=2"></script>
         @endif
         <main class="main-panel">
+            @include('mobile-guide')
             @if(request()->routeIs('admin.dashboard'))
                 @include('operations-bar')
             @endif

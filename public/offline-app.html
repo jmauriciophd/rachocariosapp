@@ -8,12 +8,14 @@
     <title>Chamados Off-line · Rancho dos Canários</title>
     <link rel="stylesheet" href="assets/bootstrap.min.css">
     <link rel="stylesheet" href="assets/rancho-offline.css">
+    <link rel="stylesheet" href="assets/rancho-guide.css?v=1">
     <link rel="manifest" href="rancho.webmanifest">
     <link rel="apple-touch-icon" href="assets/rancho-marca-192.png">
     <script defer src="assets/rancho-app.js?v=4" data-worker="rancho-sw.js"></script>
     <script defer src="assets/rancho-offline-operations.js?v=3"></script>
     <script defer src="assets/rancho-offline-storage.js"></script>
-    <script defer src="assets/rancho-offline.js?v=2"></script>
+    <script defer src="assets/rancho-guide.js?v=1"></script>
+    <script defer src="assets/rancho-offline.js?v=3"></script>
 </head>
 <body>
 <main class="container rancho-offline-shell">
@@ -47,12 +49,14 @@
             <button class="btn btn-primary" type="submit">Entrar neste aparelho</button>
         </form>
         <a id="offline-online-login" class="mt-3" href="entrar">Entrar no Rancho</a>
+        <p id="offline-setup-link"><a href="primeiro-acesso">Primeiro acesso? Guia e certificado</a></p>
     </section>
     <section id="cadastro" hidden>
         <div class="rancho-offline-account">
             <div><span class="rancho-offline-kicker">Conta neste aparelho</span><strong id="usuario"></strong></div>
             <button class="btn btn-outline-secondary" type="button" id="sair">Desconectar</button>
         </div>
+        <button type="button" class="rancho-guide-launch mb-3" data-rancho-guide-open="offline" hidden>Guia do primeiro acesso</button>
         <nav class="rancho-offline-actions" aria-label="Chamados Off-line">
             <a class="btn btn-outline-primary" id="offline-new-link" href="#novo-chamado" hidden>Novo chamado</a>
             <a class="btn btn-outline-primary" href="#offline-pendencias">Envios pendentes</a>
@@ -83,6 +87,35 @@
         <a class="btn btn-outline-primary" href="login">Consultar acesso ou renovar licença</a>
         <button class="btn btn-outline-secondary" type="button" id="sair-bloqueio">Sair deste aparelho</button>
     </section>
+    <dialog class="rancho-guide" aria-labelledby="offline-guide-title" data-rancho-guide="offline" data-guide-wait>
+        <header class="rancho-guide-head">
+            <div><p class="rancho-guide-kicker">Rancho dos Canários</p><h2 id="offline-guide-title">Guia do primeiro acesso</h2></div>
+            <button type="button" class="rancho-guide-dismiss" data-guide-dismiss aria-label="Fechar guia">×</button>
+        </header>
+        <p class="rancho-guide-count" data-guide-count aria-live="polite"></p>
+        <progress class="rancho-guide-progress" data-guide-progress aria-label="Progresso do guia" value="1" max="3"></progress>
+        <section class="rancho-guide-step" data-guide-step hidden>
+            <span class="rancho-guide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></span>
+            <h3 tabindex="-1">Chamados Off-line</h3>
+            <p>Se o seu perfil permite abrir chamados, preencha o formulário deste aparelho. Quando houver opção de foto, ela vem antes do título e da descrição.</p>
+        </section>
+        <section class="rancho-guide-step" data-guide-step hidden>
+            <span class="rancho-guide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 13l3-7h12l3 7v6H3zm0 0h5l2 3h4l2-3h5"/></svg></span>
+            <h3 tabindex="-1">Envios pendentes</h3>
+            <p>Sem rede, o registro fica no aparelho. Quando a conexão voltar, abra o app para enviar as pendências e receber a confirmação.</p>
+        </section>
+        <section class="rancho-guide-step" data-guide-step hidden>
+            <span class="rancho-guide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 21h18M5 21V9l7-6 7 6v12M9 21v-6h6v6"/></svg></span>
+            <h3 tabindex="-1">Painel da equipe</h3>
+            <p>Com conexão, abra o sistema da equipe para consultar chamados e ver notificações. Cadastros e perfis aparecem conforme as permissões da conta.</p>
+            <a class="rancho-guide-link" data-guide-destination href="./">Abrir painel da equipe <span aria-hidden="true">→</span></a>
+        </section>
+        <footer class="rancho-guide-controls">
+            <button type="button" class="rancho-guide-secondary" data-guide-back>Voltar</button>
+            <button type="button" class="rancho-guide-primary" data-guide-next>Avançar</button>
+        </footer>
+        <button type="button" class="rancho-guide-skip" data-guide-dismiss>Ver depois</button>
+    </dialog>
     <noscript>Ative o JavaScript para usar Chamados Off-line.</noscript>
 </main>
 </body>
