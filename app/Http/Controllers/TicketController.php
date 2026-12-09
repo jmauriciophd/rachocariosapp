@@ -24,7 +24,7 @@ class TicketController
     {
         $filters = $request->validate([
             'q' => 'nullable|string|max:100',
-            'quick' => 'nullable|in:meus,livres,atrasados,hoje,hospedes',
+            'quick' => 'nullable|in:meus,livres,atrasados,atencao,hoje,hospedes',
             'sector_id' => 'nullable|integer|exists:sectors,id',
             'assignee_id' => 'nullable|integer|exists:users,id',
             'status' => ['nullable', Rule::in(array_keys(Ticket::statuses()))],
@@ -82,6 +82,7 @@ class TicketController
             'meus' => $query->where('assignee_id', $request->user()->id),
             'livres' => $query->whereNull('assignee_id')->where('status', 'aguardando'),
             'atrasados' => $query->where('due_at', '<', now())->where('status', '!=', 'concluida'),
+            'atencao' => $query->requiringAttention(),
             'hoje' => $query->whereDate('created_at', today()),
             'hospedes' => $query->where('origin', 'hospede'),
             default => null,
@@ -96,7 +97,7 @@ class TicketController
             abort_unless($user->allows('tickets.all'), 403);
         }
         if ($request->routeIs('tickets.mine') || ($request->routeIs('tickets.index') && $user->role === 'tecnico')) {
-            $request->merge(['quick' => $request->input('quick') === 'atrasados' ? 'atrasados' : 'meus']);
+            $request->merge(['quick' => in_array($request->input('quick'), ['atrasados', 'atencao'], true) ? $request->input('quick') : 'meus']);
         }
         $query = $this->filtered($request);
         $mine = $request->routeIs('tickets.mine') || ($request->routeIs('tickets.index') && $user->role === 'tecnico');
@@ -114,9 +115,10 @@ class TicketController
                 'priority', 'status', 'due_at', 'important', 'triage_required', 'assignee_id',
             ])->withQueryString();
         $visible = Ticket::visibleTo($user)->when($mine, fn ($q) => $q->where('assignee_id', $user->id))->where('status', '!=', 'concluida');
+        $attentionCount = (clone $visible)->requiringAttention()->count();
         $counts = $visible->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
 
-        return view('index', compact('tickets', 'counts', 'mine')
+        return view('index', compact('tickets', 'counts', 'mine', 'attentionCount')
             + ['statusLabels' => Ticket::statuses()] + $this->filterOptions());
     }
 
@@ -134,26 +136,17 @@ class TicketController
         $isPdf = $request->routeIs('tickets.pdf');
         abort_unless($user->allows($isPdf ? 'reports.export' : 'reports.read'), 403);
         $filters = $this->validatedFilters($request);
-        $query = $this->filtered($request, $filters);
-        $periodStart = $periodEnd = null;
-        if ($filters === []) {
-            $periodEnd = today();
-            $periodStart = $periodEnd->copy()->subDays(29);
-            $query->where('created_at', '>=', $periodStart)
-                ->where('created_at', '<', $periodEnd->copy()->addDay());
-        }
+        [$query, $periodStart, $periodEnd] = $this->reportSelection($request, $filters);
+        $canExportCsv = $user->allows('reports.export') && $user->allows('tickets.all');
         $tickets = (clone $query)->orderByDesc('id');
         if ($isPdf) {
             $reportTickets = (clone $tickets)->limit(self::PDF_TICKET_LIMIT + 1)
                 ->get(['id', 'title', 'status', 'created_at']);
             if ($reportTickets->count() > self::PDF_TICKET_LIMIT) {
-                $csvFilters = $periodStart
-                    ? ['from' => $periodStart->toDateString(), 'to' => $periodEnd->toDateString()]
-                    : $filters;
                 return response()->view('report-pdf-limit', [
                     'limit' => self::PDF_TICKET_LIMIT,
                     'reportUrl' => $user->allows('reports.read') ? route('tickets.report', $filters) : null,
-                    'csvUrl' => $user->allows('tickets.all') ? route('tickets.export', $csvFilters) : null,
+                    'canExportCsv' => $canExportCsv && $user->allows('reports.read'),
                 ], 422);
             }
         }
@@ -178,13 +171,27 @@ class TicketController
         }
         $reportTickets = $tickets->simplePaginate(8, ['id', 'title', 'status'], 'chamados')->appends($filters);
 
-        return view('report', compact('counts', 'overdue', 'hours', 'reportTickets', 'filters', 'periodStart', 'periodEnd') + $this->filterOptions());
+        return view('report', compact('counts', 'overdue', 'hours', 'reportTickets', 'filters', 'periodStart', 'periodEnd', 'canExportCsv') + $this->filterOptions());
+    }
+
+    private function reportSelection(Request $request, array $filters): array
+    {
+        $query = $this->filtered($request, $filters);
+        $periodStart = $periodEnd = null;
+        if ($filters === []) {
+            $periodEnd = today();
+            $periodStart = $periodEnd->copy()->subDays(29);
+            $query->where('created_at', '>=', $periodStart)
+                ->where('created_at', '<', $periodEnd->copy()->addDay());
+        }
+
+        return [$query, $periodStart, $periodEnd];
     }
 
     public function export(Request $request)
     {
         abort_unless($request->user()->allows('tickets.all') && $request->user()->allows('reports.export'), 403);
-        $query = $this->filtered($request);
+        [$query] = $this->reportSelection($request, $this->validatedFilters($request));
         return response()->streamDownload(function () use ($query) {
             $out = fopen('php://output', 'w');
             $cell = fn (?string $value) => preg_match('/^[\s]*[=+@-]|^[\t\r\n]/', $value ?? '') ? "'".$value : $value;

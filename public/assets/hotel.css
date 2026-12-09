@@ -190,3 +190,55 @@ h1 { font-weight: 750; }
     .mobile-dock a[aria-current] .dock-icon { background: #c8e3d5; }
 }
 @media print { .mobile-dock { display: none !important; } .dashboard { padding-bottom: 0; } }
+
+/* Pesquisa compacta ao lado das ações, com filtros abaixo da busca. */
+.rancho-query-header { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+.rancho-query-title { flex: 1 1 auto; min-width: 0; }
+.rancho-query-search { flex: 1 1 17rem; min-width: 0; max-width: 34rem; margin: 0; }
+.rancho-query-actions { align-items: center; }
+.rancho-search { position: relative; }
+.rancho-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .45rem; }
+.rancho-search-row .rancho-search-input {
+    min-height: 40px; width: 100%; min-width: 0; height: 40px; box-sizing: border-box;
+    padding-block: .3rem; font-size: .94rem;
+}
+.rancho-search-submit {
+    display: inline-grid; place-items: center; width: 40px; height: 40px; min-height: 40px;
+    border-radius: 50%; padding: 0; line-height: 1;
+}
+.rancho-search-submit .hotel-icon { width: 19px; height: 19px; }
+.rancho-search-label-hidden {
+    position: absolute !important; width: 1px !important; height: 1px !important;
+    padding: 0 !important; margin: -1px !important; overflow: hidden !important;
+    clip: rect(0,0,0,0) !important; white-space: nowrap !important; border: 0 !important;
+}
+.rancho-search-suggestions {
+    padding: .65rem .75rem; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 5px 16px #204b4224; margin-block-start: .3rem;
+}
+.rancho-search-compact .rancho-search-suggestions {
+    position: absolute; z-index: 5; inset-inline: 0; top: 100%;
+}
+.rancho-filter-fields { margin-block-start: .5rem; }
+.rancho-filter-count {
+    display: inline-grid; place-items: center; min-width: 1.3rem; padding-inline: .25rem;
+    border-radius: 99px; background: #e3eee7; font-size: .8rem;
+}
+.queue-filters summary::-webkit-details-marker { display: none; }
+.queue-filters summary .hotel-icon { width: 17px; height: 17px; }
+.metric.metric-attention {
+    color: #753512; background: #fff0de; border-color: #ecc69f;
+}
+.metric.metric-attention .hotel-icon { color: #9b491e; }
+.metric.metric-attention:hover, .metric.metric-attention[aria-current] { border-color: #a95325; background: #ffe8ce; }
+@media (max-width: 800px) {
+    .rancho-query-title { flex-basis: 100%; }
+    .rancho-query-search { max-width: none; }
+    .rancho-search-row .rancho-search-input, .rancho-search-submit { min-height: 44px; height: 44px; }
+    .rancho-search-submit { width: 44px; }
+    .mobile-queue { margin: .75rem 0 1rem; border-radius: 16px; }
+    .queue-hero { padding: 12px 15px; }
+    .shortcut-panel { border-radius: 15px 15px 0 0; padding-block-start: 14px; }
+    .shortcut-attention .shortcut-icon { color: #753512; background: #ffebd4; }
+    .shortcut-attention[aria-current] .shortcut-icon { color: #fff; background: #854317; }
+}

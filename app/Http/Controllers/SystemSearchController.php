@@ -34,6 +34,7 @@ final class SystemSearchController
             ['Base de conhecimento', 'procedimentos documentos manuais faq normas tutoriais', 'knowledge.index', [], true],
             ['Atendente IA', 'assistente inteligência artificial chat ollama', 'assistant.index', [], $localAi],
             ['Cadastros', 'funcionários colaboradores responsáveis setores locais suítes categorias', 'registries.index', [], $user->canAccessRegistry()],
+            ['Backup e restauração', 'copia segurança recuperar banco rotina', 'backups.index', [], $user->allows('backup.manage')],
             ['Permissões', 'perfis acesso papéis usuários', 'operations.permissions', [], $user->isAdmin() && $user->allows('users.roles')],
             ['Regras operacionais', 'categorias status sla', 'operations.rules', [], $user->allows('settings.categories') || $user->allows('settings.status') || $user->allows('settings.sla')],
             ['Notificações', 'avisos alertas', 'operations.notices', [], true],

@@ -50,6 +50,13 @@ class Ticket extends Model
         });
     }
 
+    public function scopeRequiringAttention(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['aguardando', 'andamento'])
+            ->where(fn (Builder $scope) => $scope->where('due_at', '<', now())
+                ->orWhere('priority', 'critica')->orWhere('important', true));
+    }
+
     public function sector(): BelongsTo
     {
         return $this->belongsTo(Sector::class);

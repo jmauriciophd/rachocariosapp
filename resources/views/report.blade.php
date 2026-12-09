@@ -1,14 +1,24 @@
 @extends('layout')
 @section('title', 'Relatório')
 @section('content')
-<h1 class="h2">Relatório de manutenção</h1>
+<header class="rancho-query-header mb-3">
+    <div class="rancho-query-title"><h1 class="h2 mb-0">Relatório de manutenção</h1></div>
+    <div class="rancho-query-search">
+        @include('ticket-search', ['searchFormId' => 'ticket-filters-form', 'searchCompact' => true])
+    </div>
 @if(auth()->user()->allows('reports.export'))
-    <a class="btn btn-outline-primary mb-3" href="{{ route('tickets.pdf', $filters) }}">Exportar PDF</a>
+    <div class="rancho-query-actions d-flex flex-wrap gap-2" aria-label="Exportação do relatório">
+        <a class="btn btn-outline-primary" href="{{ route('tickets.pdf', $filters) }}">Exportar PDF</a>
+        @if($canExportCsv)
+            <a class="btn btn-outline-primary" href="{{ route('tickets.export', $filters) }}">Exportar CSV</a>
+        @endif
+    </div>
 @endif
+</header>
 @if($periodStart)
     <p class="small text-secondary">Sem filtros: chamados abertos de {{ $periodStart->format('d/m/Y') }} a {{ $periodEnd->format('d/m/Y') }} (últimos 30 dias, incluindo hoje).</p>
 @endif
-@include('filters')
+@include('filters', ['externalSearch' => true])
 @if($reportTickets !== null)
     <section class="surface p-3 mb-3">
         <h2 class="h5">Chamados encontrados</h2>

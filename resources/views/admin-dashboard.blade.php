@@ -12,12 +12,13 @@
     $sectorPeak = max(1, $sectors->max('total'));
 @endphp
 <div class="admin-overview">
-    <header class="overview-header">
-        <div>
+    <header class="rancho-query-header mb-3">
+        <div class="rancho-query-title">
             <h1 class="h2 mb-1">Visão geral</h1>
             <p class="mb-0 text-secondary">Gerencie as demandas do Rancho dos Canários.</p>
         </div>
-        <div class="d-flex flex-wrap gap-2 justify-content-end">
+        @include('system-search-form', ['systemSearchTerm' => '', 'systemSearchCompact' => true])
+        <div class="rancho-query-actions d-flex flex-wrap gap-2 justify-content-end">
             @if(auth()->user()->allows('tickets.create') && auth()->user()->role !== 'tecnico')
                 <a class="btn btn-primary" href="{{ route('tickets.create') }}">@include('icon', ['icon' => 'plus']) Abrir chamado</a>
             @endif
@@ -26,8 +27,6 @@
             @endif
         </div>
     </header>
-
-    @include('system-search-form', ['systemSearchTerm' => ''])
 
     @if(auth()->user()->isAdmin())
         @include('ai-license-summary')
@@ -53,7 +52,7 @@
             <header class="overview-header">
                 <div><h2 class="h5 mb-1">Evolução dos chamados</h2>
                     <p class="small text-secondary mb-0">Aberturas e encerramentos por intervalo</p></div>
-                <details><summary>Filtro Avançado</summary>
+                <details class="queue-filters overview-filter mb-0"><summary>@include('icon', ['icon' => 'filter']) Filtrar</summary>
                 <form method="get" action="{{ route('admin.dashboard') }}" class="overview-period">
                     <label class="visually-hidden" for="period">Período</label>
                     <select name="dias" id="period" class="form-select form-select-sm">
@@ -61,7 +60,7 @@
                             <option value="{{ $option }}" @selected($days === $option)>{{ $option }} dias</option>
                         @endforeach
                     </select>
-                    <button class="btn btn-sm btn-outline-primary">Aplicar</button>
+                    <button class="btn btn-sm btn-outline-primary">Filtrar</button>
                 </form></details>
             </header>
             <div class="overview-legend" aria-hidden="true"><span>Abertos</span><span>Encerrados</span></div>

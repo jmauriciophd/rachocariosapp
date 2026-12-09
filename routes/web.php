@@ -95,6 +95,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:10,1,offline-prepare')->block(10, 5)->name('rancho.offline.prepare');
     Route::get('/sincronizacao', fn (Request $request) => response()->json(['user' => $request->user()->id, 'token' => csrf_token()]))->name('rancho.sync');
     Route::post('/chamados/ia', TicketAiController::class)->middleware([RequireLocalAi::class, 'throttle:8,1,ai-draft'])->name('tickets.ai');
+    Route::get('/relatorio/exportar.csv', [TicketController::class, 'export'])->name('tickets.export');
     Route::get('/relatorio/pdf', [TicketController::class, 'report'])->name('tickets.pdf');
 
     Route::get('/painel', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
@@ -138,7 +139,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/meus-chamados', [TicketController::class, 'index'])->name('tickets.mine');
     Route::get('/todos-os-chamados', [TicketController::class, 'index'])->name('tickets.all');
-    Route::get('/chamados/exportar.csv', [TicketController::class, 'export'])->name('tickets.export');
+    Route::get('/chamados/exportar.csv', [TicketController::class, 'export'])->name('tickets.export.legacy');
     Route::get('/regras-operacionais', [OperationsController::class, 'rules'])->name('operations.rules');
     Route::post('/regras-operacionais/{type}', [OperationsController::class, 'saveRule'])->name('operations.rules.save');
     Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');

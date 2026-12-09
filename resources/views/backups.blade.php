@@ -49,13 +49,21 @@
 </section>
 
 <section class="panel p-3 mb-3" aria-labelledby="backup-restore">
-    <h2 id="backup-restore" class="h5">Cópias salvas e restauração</h2>
-    <form method="get" action="{{ route('backups.index') }}" class="row g-2 mb-3 align-items-end">
-        <label class="col-md-6 form-label" for="backup-browse">Consultar pasta
-            <input class="form-control" name="pasta" id="backup-browse" value="{{ $folder }}" maxlength="48" pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*">
-        </label>
-        <div class="col-md-auto"><button class="btn btn-outline-primary">Consultar</button></div>
-    </form>
+    <header class="rancho-query-header mb-3">
+        <h2 id="backup-restore" class="h5 mb-0 rancho-query-title">Cópias salvas e restauração</h2>
+        <form method="get" action="{{ route('backups.index') }}" class="rancho-query-search">
+            @include('search-composer', [
+                'searchId' => 'backup-browse',
+                'searchName' => 'pasta',
+                'searchLabel' => 'Consultar pasta',
+                'searchPlaceholder' => 'Subpasta de backup',
+                'searchMax' => 48,
+                'searchPattern' => '[a-zA-Z0-9][a-zA-Z0-9_\-]*',
+                'searchValue' => $folder,
+                'searchCompact' => true,
+            ])
+        </form>
+    </header>
     @if ($error)
         <p class="alert alert-warning" role="status">{{ $error }}</p>
     @elseif (!$copies)

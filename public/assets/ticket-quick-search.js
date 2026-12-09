@@ -1,8 +1,9 @@
 (() => {
     for (const box of document.querySelectorAll('[data-quick-search]')) {
-        const form = box.closest('form');
         const input = box.querySelector('[data-quick-query]');
         const panel = box.querySelector('[data-quick-suggestions]');
+        if (!input || !panel) continue;
+        const form = input.form || box.closest('form');
         const choices = [...panel.querySelectorAll('[data-quick-term], [data-quick-link]')];
         let inputTimer;
         const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

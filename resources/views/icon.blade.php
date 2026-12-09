@@ -14,6 +14,7 @@
     @case('room')<path d="M5 21V4h14v17M3 21h18m-6-9h.1"/>@break
     @case('clock')<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>@break
     @case('person')<circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/>@break
+    @case('search')<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>@break
     @case('filter')<path d="M3 5h18l-7 8v5l-4 2v-7z"/>@break
     @case('calendar')<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 3v5m8-5v5M4 11h16"/>@break
     @case('alert')<path d="M12 3 2 20h20L12 3zm0 6v5m0 3h.01"/>@break
