@@ -94,6 +94,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/verificacao', [TwoFactorController::class, 'verify'])->middleware('throttle:5,15,web-two-factor')->name('rancho.2fa.verify');
     Route::post('/offline/preparar', [DeviceAuthController::class, 'prepareFromWeb'])
         ->middleware('throttle:10,1,offline-prepare')->block(10, 5)->name('rancho.offline.prepare');
+    Route::post('/canario/consulta', [TicketController::class, 'canario'])
+        ->middleware([RequireLocalAi::class, 'throttle:20,1,canario-consulta'])->name('canario.query');
     Route::get('/sincronizacao', fn (Request $request) => response()->json(['user' => $request->user()->id, 'token' => csrf_token()]))->name('rancho.sync');
     Route::post('/chamados/ia', TicketAiController::class)->middleware([RequireLocalAi::class, 'throttle:8,1,ai-draft'])->name('tickets.ai');
     Route::get('/relatorio/exportar.csv', [TicketController::class, 'export'])->name('tickets.export');

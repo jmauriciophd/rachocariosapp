@@ -66,6 +66,9 @@
             </div>
         </aside>
         @include('mobile-nav')
+        @if(config('hotel.canario_pilot') && auth()->user()->active)
+            @include('canario-widget')
+        @endif
         <div data-rancho-queue data-account="{{ auth()->id() }}" data-sync="{{ route('rancho.sync') }}" data-store="{{ route('tickets.store') }}" class="queue-notice">
             <p role="status"></p>
             @if(request()->routeIs('tickets.create'))<button type="button" class="btn btn-outline-primary" data-restore-rejected hidden>Revisar envio pendente</button>@endif

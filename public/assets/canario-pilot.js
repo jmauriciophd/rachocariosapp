@@ -1,0 +1,213 @@
+(() => {
+    'use strict';
+    const root = document.querySelector('[data-canario-pilot]');
+    if (!root || window.top !== window.self) {
+        if (root) root.hidden = true;
+        return;
+    }
+    const button = root.querySelector('.canario-launcher');
+    const panel = root.querySelector('.canario-panel');
+    const form = root.querySelector('.canario-form');
+    const input = form?.querySelector('input');
+    const send = form?.querySelector('button');
+    const state = root.querySelector('[data-canario-state]');
+    const close = root.querySelector('[data-canario-close]');
+    const log = root.querySelector('.canario-log');
+    const storageKey = 'rancho.canario.position.' + root.dataset.account;
+    const idle = state.textContent;
+    const initial = log.firstElementChild.textContent;
+    let pending, drag, skipClick = false, anchor = null;
+
+    function area() {
+        const viewport = window.visualViewport;
+        return {x: viewport?.offsetLeft || 0, y: viewport?.offsetTop || 0,
+            w: viewport?.width || window.innerWidth, h: viewport?.height || window.innerHeight};
+    }
+    const clamp = (v, min, max) => Math.min(Math.max(min, max), Math.max(min, v));
+    function place(x, y, remember = false) {
+        const {x: l, y: t, w, h} = area();
+        const rect = root.getBoundingClientRect();
+        const left = clamp(x, l + 10, l + w - rect.width - 10);
+        const top = clamp(y, t + 10, t + h - rect.height - (w < 720 ? 72 : 10));
+        Object.assign(root.style, {left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto'});
+        if (remember) {
+            anchor = [(left - l) / w, (top - t) / h];
+            try { localStorage.setItem(storageKey, JSON.stringify(anchor)); } catch {}
+        }
+        fitPanel();
+    }
+    function fitPanel() {
+        if (panel.hidden) return;
+        const {x, y, w, h} = area();
+        panel.style.maxHeight = Math.max(50, h - 24) + 'px';
+        const r = root.getBoundingClientRect();
+        const p = panel.getBoundingClientRect();
+        const above = r.top - p.height - 8;
+        const below = r.bottom + 8;
+        const roomBelow = y + h - below;
+        const nextY = above >= y + 10 ? above : roomBelow >= p.height + 10 ? below : y + 10;
+        panel.style.left = clamp(r.right - p.width, x + 10, x + w - p.width - 10) + 'px';
+        panel.style.top = clamp(nextY, y + 10, y + h - p.height - 10) + 'px';
+    }
+    function restore() {
+        if (anchor) {
+            const a = area();
+            place(a.x + anchor[0] * a.w, a.y + anchor[1] * a.h);
+        } else fitPanel();
+    }
+    try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+        if (Array.isArray(saved) && saved.length === 2 &&
+            saved.every(n => Number.isFinite(n) && n >= 0 && n <= 1)) anchor = saved;
+    } catch {}
+    restore();
+
+    function expanded(value, focus = true) {
+        panel.hidden = !value;
+        button.setAttribute('aria-expanded', String(value));
+        if (value) {
+            fitPanel();
+            if (focus) close.focus({preventScroll: true});
+        } else if (focus) button.focus({preventScroll: true});
+    }
+    button.addEventListener('click', e => {
+        if (skipClick && e.detail !== 0) { skipClick = false; return; }
+        expanded(panel.hidden);
+    });
+    close.addEventListener('click', () => expanded(false));
+    root.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !panel.hidden) { e.stopPropagation(); expanded(false); }
+    });
+    button.addEventListener('keydown', e => {
+        const step = {ArrowLeft: [-22, 0], ArrowRight: [22, 0], ArrowUp: [0, -22], ArrowDown: [0, 22]}[e.key];
+        if (!e.altKey || !step) return;
+        e.preventDefault();
+        const r = root.getBoundingClientRect();
+        place(r.left + step[0], r.top + step[1], true);
+    });
+    button.addEventListener('pointerdown', e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        const r = root.getBoundingClientRect();
+        skipClick = false;
+        drag = {id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top};
+        button.setPointerCapture(e.pointerId);
+    });
+    button.addEventListener('pointermove', e => {
+        if (drag?.id !== e.pointerId) return;
+        if (skipClick || Math.hypot(drag.x - e.clientX, drag.y - e.clientY) > 7) {
+            skipClick = true;
+            place(e.clientX - drag.dx, e.clientY - drag.dy);
+        }
+    });
+    function endDrag(e) {
+        if (drag?.id !== e.pointerId) return;
+        if (skipClick) {
+            const r = root.getBoundingClientRect();
+            place(r.left, r.top, true);
+        }
+        drag = null;
+    }
+    button.addEventListener('pointerup', endDrag);
+    button.addEventListener('pointercancel', endDrag);
+    window.addEventListener('resize', restore);
+    window.visualViewport?.addEventListener('resize', restore);
+    window.visualViewport?.addEventListener('scroll', restore);
+    new ResizeObserver(fitPanel).observe(panel);
+
+    function add(tag, msg, parent = log) {
+        const el = document.createElement(tag);
+        el.textContent = msg;
+        parent.append(el);
+        return el;
+    }
+    function link(parent, url, name) {
+        try {
+            const safe = new URL(url, location.href);
+            if (safe.origin !== location.origin) return;
+            const a = add('a', name, parent);
+            a.href = safe.href;
+        } catch {}
+    }
+    function pruneAndScroll() {
+        while (log.childElementCount > 36) log.firstElementChild.remove();
+        log.scrollTop = log.scrollHeight;
+        fitPanel();
+    }
+    function render(result) {
+        add('p', result.message || 'Não consegui concluir a consulta.');
+        if (result.tickets?.length) {
+            const list = add('ul', '');
+            for (const t of result.tickets) link(add('li', '', list), t.url, '#' + t.id + ' · ' + t.title + ' · ' + t.status);
+        }
+        if (result.report) {
+            const list = add('ul', '');
+            for (const [metric, value] of Object.entries(result.report)) add('li', metric + ': ' + value, list);
+            link(add('p', ''), result.url, 'Abrir relatório com o mesmo filtro');
+        }
+        pruneAndScroll();
+    }
+    function offline() {
+        state.textContent = 'Sem conexão · use Chamados off-line';
+        pending?.abort();
+    }
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', () => { state.textContent = root.dataset.endpoint ? 'Conexão voltou · tente a consulta' : idle; });
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        pending?.abort();
+        log.replaceChildren();
+        add('p', initial);
+        if (input) input.value = '';
+        expanded(false, false);
+    });
+    if (!navigator.onLine) offline();
+    if (!form || !root.dataset.endpoint) return;
+    for (const suggestion of root.querySelectorAll('[data-query]')) {
+        suggestion.addEventListener('click', () => {
+            if (pending) return;
+            input.value = suggestion.dataset.query;
+            form.requestSubmit();
+        });
+    }
+    form.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (pending || !input.value.trim()) return;
+        if (!navigator.onLine) { offline(); return; }
+        const text = input.value.trim();
+        add('p', text).className = 'canario-user';
+        input.value = '';
+        send.disabled = true;
+        state.textContent = 'Consultando o Rancho…';
+        pruneAndScroll();
+        const controller = new AbortController();
+        pending = controller;
+        const timer = setTimeout(() => controller.abort(), 9000);
+        try {
+            const response = await fetch(root.dataset.endpoint, {
+                method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+                signal: controller.signal,
+                headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': root.dataset.csrf},
+                body: JSON.stringify({message: text})
+            });
+            if (!response.ok) {
+                const errors = {
+                    401: 'Entre novamente para consultar.', 419: 'Sua sessão expirou. Entre novamente.',
+                    403: 'Seu perfil não permite essa consulta.', 404: 'O complemento está desativado ou indisponível.',
+                    422: 'Digite uma consulta de até 180 caracteres.', 429: 'Muitas consultas. Aguarde um instante.',
+                    503: 'O servidor do Rancho não está disponível.'
+                };
+                state.textContent = errors[response.status] || 'Consulta indisponível. Use os atalhos abaixo.';
+                return;
+            }
+            render(await response.json());
+            state.textContent = idle;
+        } catch {
+            if (!navigator.onLine) offline();
+            else state.textContent = 'Sem resposta do servidor. Tente novamente ou use os atalhos.';
+        } finally {
+            clearTimeout(timer);
+            pending = null;
+            send.disabled = false;
+        }
+    });
+})();

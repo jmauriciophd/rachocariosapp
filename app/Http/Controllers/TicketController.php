@@ -160,8 +160,7 @@ class TicketController
                 ], 422);
             }
         }
-        $counts = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
-        $overdue = (clone $query)->where('status', '!=', 'concluida')->where('due_at', '<', now())->count();
+        [$counts, $overdue] = $this->reportCounts($query);
         $hours = DB::table('ticket_events')
             ->join('users', 'users.id', '=', 'ticket_events.user_id')
             ->whereIn('ticket_id', (clone $query)->select('tickets.id'))
@@ -182,6 +181,103 @@ class TicketController
         $reportTickets = $tickets->simplePaginate(8, ['id', 'title', 'status'], 'chamados')->appends($filters);
 
         return view('report', compact('counts', 'overdue', 'hours', 'reportTickets', 'filters', 'periodStart', 'periodEnd', 'canExportCsv') + $this->filterOptions());
+    }
+
+    public function canario(Request $request)
+    {
+        abort_unless(config('hotel.canario_pilot'), 404);
+        $actor = $request->user();
+        abort_unless($actor->active, 403);
+        $message = $request->validate(['message' => 'required|string|max:180'])['message'];
+        $text = trim(preg_replace('/\s+/', ' ', \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($message))), " .?!");
+
+        $query = Ticket::visibleTo($actor)->when($actor->role === 'tecnico', fn (Builder $items) =>
+            $items->where('assignee_id', $actor->id));
+        $labels = Ticket::statuses();
+
+        if (preg_match('/^(?:(?:como esta(?: o)?|consultar?|consulte(?: o)?|mostrar?|mostre(?: o)?|ver(?: o)?|qual o status do) )?(?:chamado |protocolo )?#?([0-9]{1,12})$/', $text, $match)) {
+            $ticket = $query->whereKey((int) $match[1])->first(['id', 'title', 'status']);
+            return response()->json($ticket ? [
+                'message' => 'Situação do chamado:',
+                'tickets' => [$this->canarioTicket($ticket, $labels)],
+            ] : ['message' => 'Não encontrei esse chamado entre os que você pode consultar.']);
+        }
+
+        if (preg_match('/^(?:(?:mostre|listar?|liste|ver|consultar?|quais|quais sao|quais chamados estao) )?(?:os )?(meus chamados(?: em aberto| abertos| atrasados| atribuidos)?|chamados (?:em aberto|abertos|atrasados|(?:foram )?atribuidos (?:a|para) mim)|atrasados)$/', $text, $match)) {
+            $mine = str_contains($match[1], 'meus') || str_contains($match[1], ' mim') || $actor->role === 'tecnico';
+            $overdue = str_contains($match[1], 'atrasados');
+            $query->whereIn('status', ['aguardando', 'andamento'])
+                ->when($mine, fn (Builder $items) => $items->where('assignee_id', $actor->id))
+                ->when($overdue, fn (Builder $items) => $items->where('due_at', '<', now()));
+            $rows = $query->operationalOrder()->limit(7)->get(['id', 'title', 'status']);
+            return response()->json([
+                'message' => $rows->isEmpty() ? 'Não há chamados nesse recorte.' :
+                    ($rows->count() > 6 ? 'Primeiros 6 chamados da fila:' : 'Chamados encontrados na fila:'),
+                'tickets' => $rows->take(6)->map(fn (Ticket $ticket) => $this->canarioTicket($ticket, $labels))->all(),
+            ]);
+        }
+
+        if (preg_match('/^quantos chamados (?:foram )?abertos (?:n?este|no) mes$/', $text)) {
+            $text = 'relatorio deste mes';
+        }
+        if (preg_match('/^(?:(?:gerar?|gere|mostrar?|mostre|ver|abrir?) (?:o )?)?relatorio(?: detalhado)?(?: (?:de|do|dos|deste|este) (.+))?$/', $text, $match)) {
+            abort_unless($actor->allows('reports.read'), 403);
+            $period = $match[1] ?? '';
+            $end = today();
+            $start = $end->copy()->subDays(29);
+            $kind = [];
+            $label = 'Últimos 30 dias';
+            $months = array_flip(explode(' ', '_ janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'));
+            if (in_array($period, ['mes', 'mes atual'], true)) {
+                $start = $end->copy()->startOfMonth();
+                $label = 'Este mês até hoje';
+            } elseif (in_array($period, ['chamados criticos', 'criticos', 'chamados atrasados', 'atrasados'], true)) {
+                $kind = str_contains($period, 'criticos') ? ['priority' => 'critica'] : ['quick' => 'atrasados'];
+            } elseif (!in_array($period, ['', 'manutencao', 'ultimos 30 dias'], true)) {
+                if (!preg_match('/^([a-z]+)(?: (?:de )?([0-9]{4}))?$/', $period, $month) || empty($months[$month[1]])) {
+                    return response()->json(['message' => 'Informe um mês, este mês, ou peça um relatório de chamados críticos ou atrasados.']);
+                }
+                $year = isset($month[2]) ? (int) $month[2] : (int) $end->year;
+                if ($year < 2000 || $year > (int) $end->year) {
+                    return response()->json(['message' => 'Informe um ano entre 2000 e o ano atual.']);
+                }
+                $start = $end->copy()->setDate($year, $months[$month[1]], 1);
+                if ($start->isAfter($end)) {
+                    return response()->json(['message' => 'Esse mês ainda não começou. Para um mês anterior, inclua o ano.']);
+                }
+                $end = $start->copy()->endOfMonth()->min($end);
+                $label = 'Período solicitado';
+            }
+            $filters = $kind + ['from' => $start->toDateString(), 'to' => $end->toDateString()];
+            if ($actor->role === 'tecnico') {
+                $filters['assignee_id'] = $actor->id;
+            }
+            [$selection] = $this->reportSelection($request, $filters);
+            [$counts, $overdue] = $this->reportCounts($selection);
+            return response()->json([
+                'message' => $label.': '.$start->format('d/m/Y').' a '.$end->format('d/m/Y').'. Contagem por data de abertura.',
+                'report' => [
+                    'Total' => $counts->sum(), 'Concluídos' => $counts->get('concluida', 0), 'Atrasados' => $overdue,
+                ],
+                'url' => route('tickets.report', $filters),
+            ]);
+        }
+
+        return response()->json(['message' => 'Nesta versão só faço consultas. Tente “Chamado 152”, “Meus chamados em aberto” ou “Relatório de novembro”. Nenhum chamado foi alterado.']);
+    }
+
+    private function canarioTicket(Ticket $ticket, array $labels): array
+    {
+        return ['id' => $ticket->id, 'title' => $ticket->title,
+            'status' => $labels[$ticket->status] ?? $ticket->status, 'url' => route('tickets.show', $ticket)];
+    }
+
+    private function reportCounts(Builder $query): array
+    {
+        $counts = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
+        $overdue = (clone $query)->where('status', '!=', 'concluida')->where('due_at', '<', now())->count();
+
+        return [$counts, $overdue];
     }
 
     private function reportSelection(Request $request, array $filters): array
