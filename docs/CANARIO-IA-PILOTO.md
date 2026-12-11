@@ -6,6 +6,21 @@ No .env de homologação, configure `RANCHO_CANARIO_PILOT=true` e execute `php a
 
 Com o complemento desativado, o botão disponibiliza os atalhos manuais, sem a caixa de consulta. Para retirar o piloto por inteiro, defina `RANCHO_CANARIO_PILOT=false` e limpe o cache de configuração.
 
+## Pesquisas integradas
+O Canário usa o mesmo campo em Visão geral, Chamados, Relatórios, Base de conhecimento e funcionários. Com ele habilitado, a seta ou Enter encaminha o texto para o Canário. **Pesquisa padrão** mantém a tela e os filtros antigos. Filtros avançados, atalhos e exportações continuam separados. A pesquisa de pasta em Backup continua nativa e pode abrir o Canário pelo botão secundário.
+
+A tela em que você está organiza a ordem dos grupos; não amplia permissões nem exclui outras áreas autorizadas. Se a pergunta mencionar uma área (“funcionário Ana”, “procedimento eletricidade”, “hospedagem Suíte 25”), ela vem primeiro. Os links levam às telas autorizadas para conferir os resultados.
+
+| Área | Resposta disponível |
+| --- | --- |
+| Chamados e relatórios | Protocolo, fila, atrasos, filtros por período e totais autorizados |
+| Base de conhecimento | Títulos encontrados. Rascunhos só para quem gerencia a base |
+| Cadastros | Funcionários, locais, setores e tipos conforme o perfil. Sem telefone, e-mail ou senha no resultado |
+| Hospedagem | Cadastro de locais e suítes, sem reservas, check-in ou ocupação |
+| Auditoria | “Auditoria do chamado 152” para gestores autorizados; “Auditoria recente” só para Master, com ação e data, sem dados internos nem eventos de backup |
+| Estoque | O sistema explica que não localizou um módulo de estoque para consultar |
+| Backup | Link para a tela autorizada; não lê, baixa ou restaura cópias |
+
 ## Exercícios para revisão
 - Na fila, abra o Canário, arraste o botão e troque de tela. A posição permanece no mesmo navegador para a mesma conta. Pressione Alt e uma seta para movê-lo pelo teclado.
 - Digite `Como está o chamado 152?` (substitua pelo protocolo de teste) ou `Meus chamados em aberto` e abra um dos resultados.
@@ -16,4 +31,4 @@ Com o complemento desativado, o botão disponibiliza os atalhos manuais, sem a c
 - Digite `Feche o chamado 152`. Esta versão explica que só faz consultas; nenhum estado é alterado.
 
 ## Limites desta versão
-O campo do widget entende as frases previstas acima. As pesquisas existentes não foram convertidas em consultas de IA. A conversa fica apenas na tela atual; posição do botão não contém dados dos chamados. Retornos ficam restritos a título, protocolo, status e indicadores simples, sem mandar dados ao Ollama. Quando não houver um comando reconhecido, a interface sugere o formato suportado em vez de inventar uma resposta. Não há acesso novo a cadastros, estoque, auditoria, hospedagem, anexos ou operações de escrita.
+Não é pesquisa aberta sobre qualquer informação. O Laravel reconhece consultas de leitura e faz a busca nos módulos cadastrados, sem enviar o termo nem resultados ao Ollama. O Canário não muda registros e não substitui o Atendente IA, a pesquisa padrão, os filtros ou as exportações. A conversa fica apenas na tela atual; o navegador só guarda a posição do botão. O modo offline existente continua separado.

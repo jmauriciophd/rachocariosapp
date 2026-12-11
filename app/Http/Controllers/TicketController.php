@@ -183,12 +183,16 @@ class TicketController
         return view('report', compact('counts', 'overdue', 'hours', 'reportTickets', 'filters', 'periodStart', 'periodEnd', 'canExportCsv') + $this->filterOptions());
     }
 
-    public function canario(Request $request)
+    public function canario(Request $request, \App\Services\CanarioSearch $search)
     {
         abort_unless(config('hotel.canario_pilot'), 404);
         $actor = $request->user();
         abort_unless($actor->active, 403);
-        $message = $request->validate(['message' => 'required|string|max:180'])['message'];
+        $data = $request->validate([
+            'message' => 'required|string|max:180',
+            'context' => ['nullable', Rule::in(array_keys(\App\Services\CanarioSearch::AREAS))],
+        ]);
+        $message = $data['message'];
         $text = trim(preg_replace('/\s+/', ' ', \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($message))), " .?!");
 
         $query = Ticket::visibleTo($actor)->when($actor->role === 'tecnico', fn (Builder $items) =>
@@ -263,7 +267,7 @@ class TicketController
             ]);
         }
 
-        return response()->json(['message' => 'Nesta versão só faço consultas. Tente “Chamado 152”, “Meus chamados em aberto” ou “Relatório de novembro”. Nenhum chamado foi alterado.']);
+        return response()->json($search->search($actor, $message, $data['context'] ?? 'geral'));
     }
 
     private function canarioTicket(Ticket $ticket, array $labels): array

@@ -22,3 +22,7 @@
 .canario-form button:disabled { opacity:.6; }
 .canario-links { border-top:1px solid #e2e9e1; font-size:.78rem; }
 @media(max-width:720px){.canario-pilot { right:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 82px); }}
+.canario-search-buttons { display:flex; flex-wrap:wrap; gap:5px; margin-top:4px; }
+.canario-search-buttons[hidden] { display:none; }
+.canario-search-buttons .btn { font-size:.7rem; line-height:1.2; }
+.canario-log h3 { font-size:.84rem; margin:8px 0 3px; font-weight:700; }

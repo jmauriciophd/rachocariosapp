@@ -1,8 +1,17 @@
-@php($canarioEnabled = app(\App\Services\LocalAiAccess::class)->enabled())
-<link rel="stylesheet" href="{{ asset('assets/canario-pilot.css') }}?v=1">
+@php
+    $canarioContext = match (true) {
+        request()->routeIs('tickets.report') => 'relatorios',
+        request()->routeIs('tickets.*') => 'chamados',
+        request()->routeIs('knowledge.*') => 'conhecimento',
+        request()->routeIs('registries.*') => 'cadastros',
+        request()->routeIs('backups.*') => 'backup',
+        default => 'geral',
+    };
+@endphp
+<link rel="stylesheet" href="{{ asset('assets/canario-pilot.css') }}?v=2">
 <aside class="canario-pilot" data-canario-pilot
        data-endpoint="{{ $canarioEnabled ? route('canario.query') : '' }}"
-       data-csrf="{{ csrf_token() }}" data-account="{{ auth()->id() }}">
+       data-context="{{ $canarioContext }}" data-csrf="{{ csrf_token() }}" data-account="{{ auth()->id() }}">
     <button type="button" class="canario-launcher" aria-controls="canario-panel" aria-expanded="false"
             aria-label="Abrir Canário IA. Alt e setas para mover." title="Canário IA">
         <svg viewBox="0 0 44 44" width="33" height="33" aria-hidden="true" focusable="false">
@@ -18,7 +27,7 @@
         </header>
         <p class="canario-state" data-canario-state role="status">{{ $canarioEnabled ? 'Consultas do Rancho · somente leitura' : 'IA desativada · acesso manual disponível' }}</p>
         <div class="canario-log" role="log" aria-label="Conversa com o Canário" aria-live="polite">
-            @if($canarioEnabled)<p>Como posso ajudar? Consulte um chamado pelo número ou peça um resumo do relatório.</p>
+            @if($canarioEnabled)<p>Pesquise nesta tela ou em outra área que o seu perfil possa consultar.</p>
             @else <p>O complemento de IA não está ativo. Use os atalhos abaixo para continuar.</p> @endif
         </div>
         @if($canarioEnabled)
@@ -47,4 +56,4 @@
         </nav>
     </section>
 </aside>
-<script defer src="{{ asset('assets/canario-pilot.js') }}?v=1"></script>
+<script defer src="{{ asset('assets/canario-pilot.js') }}?v=2"></script>

@@ -67,6 +67,7 @@
         </aside>
         @include('mobile-nav')
         @if(config('hotel.canario_pilot') && auth()->user()->active)
+            @php($canarioEnabled = app(\App\Services\LocalAiAccess::class)->enabled())
             @include('canario-widget')
         @endif
         <div data-rancho-queue data-account="{{ auth()->id() }}" data-sync="{{ route('rancho.sync') }}" data-store="{{ route('tickets.store') }}" class="queue-notice">

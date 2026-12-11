@@ -139,6 +139,15 @@
             const list = add('ul', '');
             for (const t of result.tickets) link(add('li', '', list), t.url, '#' + t.id + ' · ' + t.title + ' · ' + t.status);
         }
+        for (const group of result.groups || []) {
+            add('h3', group.label);
+            const list = add('ul', '');
+            for (const item of group.items) {
+                const li = add('li', item.url ? '' : item.title, list);
+                if (item.url) link(li, item.url, item.title);
+            }
+        }
+        for (const item of result.links || []) link(add('p', ''), item.url, item.title);
         if (result.report) {
             const list = add('ul', '');
             for (const [metric, value] of Object.entries(result.report)) add('li', metric + ': ' + value, list);
@@ -169,11 +178,47 @@
             form.requestSubmit();
         });
     }
-    form.addEventListener('submit', async e => {
+    form.addEventListener('submit', e => {
         e.preventDefault();
-        if (pending || !input.value.trim()) return;
+        query(input.value);
+    });
+
+    function startFrom(field) {
+        const current = field.value.trim();
+        expanded(true, false);
+        if (!current) { input.focus({preventScroll: true}); return; }
+        query(current);
+    }
+    for (const box of document.querySelectorAll('[data-quick-search]')) {
+        const controls = box.querySelector('[data-canario-search-controls]');
+        const field = box.querySelector('[data-quick-query]');
+        const defaultButton = box.querySelector('.rancho-search-submit');
+        const searchForm = field?.form;
+        if (!controls || !field || !defaultButton || !searchForm) continue;
+        const standard = controls.querySelector('[data-canario-search="standard"]');
+        controls.hidden = false;
+        controls.querySelector('[data-canario-search="ask"]').addEventListener('click', () => startFrom(field));
+        let allowStandard = false;
+        standard.addEventListener('click', () => {
+            allowStandard = true;
+            try { searchForm.requestSubmit(defaultButton); } finally { allowStandard = false; }
+        });
+        searchForm.addEventListener('submit', e => {
+            // Keep normal filter buttons, browser fallback and backup folder validation intact.
+            if (allowStandard || root.dataset.context === 'backup' ||
+                e.submitter !== defaultButton || !field.value.trim() || !navigator.onLine) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            box.querySelector('[data-quick-suggestions]')?.setAttribute('hidden', '');
+            if (field.hasAttribute('aria-expanded')) field.setAttribute('aria-expanded', 'false');
+            startFrom(field);
+        }, true);
+    }
+
+    async function query(value) {
+        if (pending || !value.trim()) return;
         if (!navigator.onLine) { offline(); return; }
-        const text = input.value.trim();
+        const text = value.trim();
         add('p', text).className = 'canario-user';
         input.value = '';
         send.disabled = true;
@@ -187,7 +232,7 @@
                 method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
                 signal: controller.signal,
                 headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': root.dataset.csrf},
-                body: JSON.stringify({message: text})
+                body: JSON.stringify({message: text, context: root.dataset.context})
             });
             if (!response.ok) {
                 const errors = {
@@ -209,5 +254,5 @@
             pending = null;
             send.disabled = false;
         }
-    });
+    }
 })();

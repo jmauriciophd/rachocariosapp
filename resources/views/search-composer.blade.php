@@ -11,6 +11,12 @@
             @include('icon', ['icon' => 'search'])
         </button>
     </div>
+    @if(config("hotel.canario_pilot") && auth()->user()?->active && app(\App\Services\LocalAiAccess::class)->enabled())
+        <div class="canario-search-buttons" hidden data-canario-search-controls>
+            <button type="button" data-canario-search="ask" class="btn btn-sm btn-outline-primary">Consultar Canário</button>
+            <button type="button" data-canario-search="standard" class="btn btn-sm btn-link">Pesquisa padrão</button>
+        </div>
+    @endif
     @if(!empty($searchChoices))
         <div id="{{ $searchId }}-suggestions" data-quick-suggestions class="rancho-search-suggestions" hidden>
             <p class="small text-secondary mb-1">{{ $searchHint ?? 'Sugestões de pesquisa' }}</p>
