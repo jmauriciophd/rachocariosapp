@@ -20,13 +20,13 @@
     });
     let session = readSession();
     let offlineFallback = new URL(location.href).searchParams.has('sem-rede');
-    let resumeOnline = offlineFallback || !navigator.onLine;
     let serverReachable = null;
     let probeTimer;
     let retryAfter = 0;
     let savingDraft = false;
     let openingOnline = false;
     let sentSinceOpening = false;
+    let syncNoticeUntil = 0;
     let onlineOperation = false;
     let signingOut = false;
     let screenVersion = 0;
@@ -288,6 +288,8 @@
         if (response.status === 401) {
             screenVersion++;
             session = null;
+            sentSinceOpening = false;
+            syncNoticeUntil = 0;
             localStorage.removeItem(storageKey);
             form.reset();
             app('pendentes').replaceChildren();
@@ -302,7 +304,6 @@
     }
 
     function unavailable() {
-        resumeOnline = true;
         serverReachable = false;
         operational.connectivity(false);
     }
@@ -314,8 +315,13 @@
             (!note.hidden && Boolean(note.elements.note.value || note.elements.attachment.files.length));
     }
 
+    function mayReturnOnline(snapshot) {
+        return serverReachable && session === snapshot && !signingOut &&
+            navigator.onLine && !document.hidden && !hasUnsavedFields() && !document.querySelector('dialog[open]');
+    }
+
     async function returnToOnline(snapshot) {
-        if (!resumeOnline || document.hidden || hasUnsavedFields() || document.querySelector('dialog[open]')) return;
+        if (!mayReturnOnline(snapshot)) return;
         // Use the existing web session; a device token must never start a browser session.
         const web = await fetch(new URL('sincronizacao', base), {
             headers: {'Accept': 'application/json'}, credentials: 'same-origin', redirect: 'manual',
@@ -327,9 +333,11 @@
         }
         const account = web.ok ? (await web.json())?.user : null;
         if ((web.ok && account !== snapshot.user.id) || (!web.ok && web.status !== 401)) return;
+        if (syncNoticeUntil > Date.now()) {
+            await new Promise(resolve => setTimeout(resolve, syncNoticeUntil - Date.now()));
+        }
         const drafts = await entries(snapshot.user.id);
-        if (drafts.length || session !== snapshot || signingOut || !navigator.onLine ||
-            document.hidden || hasUnsavedFields() || document.querySelector('dialog[open]')) return;
+        if (drafts.length || !mayReturnOnline(snapshot)) return;
 
         if (sentSinceOpening) {
             try { sessionStorage.setItem(storageKey + ':synced-account', String(snapshot.user.id)); } catch {}
@@ -392,6 +400,7 @@
             if (session !== snapshot || signingOut) return;
             const remaining = await entries(snapshot.user.id);
             if (sent) {
+                if (!remaining.length) syncNoticeUntil = Date.now() + 900;
                 show('cadastro', remaining.length ? 'Parte dos dados foi enviada. Confira os envios pendentes.'
                     : 'Dados sincronizados com o servidor.');
             }
@@ -410,7 +419,7 @@
             onlineOperation = false;
             clearTimeout(probeTimer);
             if (session && !openingOnline) {
-                const interval = resumeOnline || !serverReachable ? 5000 : 30000;
+                const interval = 5000; // Retry automatically if editing or a guide temporarily blocked the return.
                 probeTimer = setTimeout(() => { if (!document.hidden) synchronize(); },
                     Math.max(interval, retryAfter - Date.now()));
             }
@@ -506,6 +515,8 @@
         const token = session?.token;
         let revoked = !token;
         session = null;
+        sentSinceOpening = false;
+        syncNoticeUntil = 0;
         localStorage.removeItem(storageKey);
         form.reset();
         login.reset();
@@ -576,7 +587,7 @@
             showFirstAccess();
         }
         setInterval(() => { if (session && !app('cadastro').hidden) check(session); }, 15000);
-        window.addEventListener('focus', () => { if (resumeOnline && !document.hidden) synchronize(); });
+        window.addEventListener('focus', () => { if (!document.hidden) synchronize(); });
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden && session) {
                 if (!app('cadastro').hidden) check(session);

@@ -10,8 +10,9 @@
             sessionStorage.removeItem(key);
         } catch {}
     }
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     if (!window.isSecureContext || !navigator.serviceWorker ||
-        !(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)) return;
+        (!installed && !Object.hasOwn(settings, 'ticketScreen'))) return;
 
     const notice = document.querySelector('[data-rancho-connection-notice]');
     const message = notice.querySelector('[data-rancho-connection-message]');
@@ -49,7 +50,9 @@
             notice.hidden = false;
             return;
         }
-        if (!navigator.serviceWorker.controller) {
+        // Only switch automatically if this browser has prepared the current account.
+        const prepared = window.RanchoOfflineStorage?.readSession();
+        if (!navigator.serviceWorker.controller || !prepared?.token || String(prepared.user?.id) !== account) {
             message.textContent = 'Sem conexão com o Rancho. Reconecte-se para terminar de preparar o app neste aparelho.';
             notice.hidden = false;
             return;
