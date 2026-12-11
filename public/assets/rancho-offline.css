@@ -72,3 +72,12 @@ body { margin: 0; background: var(--rancho-offline-paper); color: var(--rancho-o
 #novo-chamado .rancho-offline-register { justify-self: start; }
 #novo-chamado .ticket-photo-previews { padding: 0; list-style: none; }
 #novo-chamado textarea { resize: vertical; }
+
+.rancho-offline-connection-message {
+    margin: 0 0 1rem; padding: .65rem .85rem; border-radius: .6rem;
+    border: 1px solid #e4cc9b; background: #fff4d9; color: #603c08;
+}
+#offline-connectivity.text-bg-primary { background: #e7eff8 !important; color: #173b57 !important; }
+.rancho-offline-connection-message[data-state="reconnecting"] {
+    border-color: #b7d3e4; background: #e7eff8; color: #173b57;
+}

@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = 'rancho-offline:' + scope + ':';
-const cacheName = cachePrefix + '17';
+const cacheName = cachePrefix + '18';
 const shell = new URL('offline-app.html', scope).href;
 const requiredAssets = [
     shell,

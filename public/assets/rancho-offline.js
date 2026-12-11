@@ -19,10 +19,14 @@
         timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
     });
     let session = readSession();
-    let offlineFallback = new URL(location.href).searchParams.has('sem-rede');
+    let fallbackUrl = new URL(location.href).searchParams.has('sem-rede');
     let serverReachable = null;
     let probeTimer;
     let retryAfter = 0;
+    let checkingAccess = false;
+    let loginPending = false;
+    let accessLicenseBlocked = false;
+    let connectionVersion = 0;
     let savingDraft = false;
     let openingOnline = false;
     let sentSinceOpening = false;
@@ -42,11 +46,13 @@
         message.textContent = text;
         message.hidden = !text;
         if (section !== 'cadastro') licenseBanner.hidden = true;
+        app('offline-sync').hidden = section !== 'cadastro';
     }
 
     function navigate(path) {
         const url = new URL(path, base);
-        if (location.pathname !== url.pathname || offlineFallback && location.search) history.replaceState(null, '', url);
+        if (location.pathname !== url.pathname || (fallbackUrl && location.search)) history.replaceState(null, '', url);
+        fallbackUrl = false;
     }
 
     function block(text) {
@@ -298,14 +304,91 @@
             editing = null;
             navigate('login');
             show('acesso', 'O acesso deste aparelho expirou. Entre novamente.');
+            updateLoginAvailability();
             return true;
         }
         return false;
     }
 
+    function updateLoginAvailability() {
+        const ready = serverReachable === true && navigator.onLine;
+        login.querySelector('button[type="submit"]').disabled = !ready || loginPending;
+        app('offline-online-login').hidden = !ready;
+        app('offline-setup-link').hidden = !ready;
+    }
+
+    function connected() {
+        serverReachable = true;
+        operational.connectivity('online');
+        updateLoginAvailability();
+    }
+
     function unavailable() {
         serverReachable = false;
-        operational.connectivity(false);
+        operational.connectivity('offline');
+        updateLoginAvailability();
+    }
+
+    function reconnecting() {
+        if (serverReachable !== true) operational.connectivity('reconnecting');
+    }
+
+    function scheduleProbe() {
+        clearTimeout(probeTimer);
+        if (!openingOnline && !document.hidden) {
+            probeTimer = setTimeout(refreshConnection, Math.max(5000, retryAfter - Date.now()));
+        }
+    }
+
+    async function probeAccess() {
+        if (checkingAccess || onlineOperation || loginPending) return;
+        checkingAccess = true;
+        const version = connectionVersion;
+        reconnecting();
+        try {
+            // A 401 from Laravel proves the server is reachable; it does not sign the device in.
+            const response = await fetch(new URL('sincronizacao', base), {
+                headers: {'Accept': 'application/json'}, credentials: 'same-origin', redirect: 'manual',
+                cache: 'no-store', signal: AbortSignal.timeout(4000),
+            });
+            if (version !== connectionVersion || session || signingOut || !navigator.onLine) return;
+            const data = await response.json().catch(() => null);
+            if (version !== connectionVersion || session || signingOut || !navigator.onLine) return;
+            if (response.status === 403 && data?.code === 'license_inactive') {
+                connected();
+                accessLicenseBlocked = true;
+                block(data.message);
+            } else if ((response.ok && Number.isSafeInteger(data?.user)) ||
+                ([401, 403].includes(response.status) && typeof data?.message === 'string')) {
+                connected();
+                if (accessLicenseBlocked) {
+                    accessLicenseBlocked = false;
+                    show('acesso');
+                }
+            } else {
+                unavailable();
+            }
+        } catch {
+            if (version === connectionVersion && !session) unavailable();
+        } finally {
+            checkingAccess = false;
+            scheduleProbe();
+        }
+    }
+
+    function refreshConnection() {
+        if (openingOnline || signingOut || document.hidden) return;
+        if (!navigator.onLine) {
+            unavailable();
+            scheduleProbe();
+            return;
+        }
+        if (Date.now() < retryAfter) {
+            scheduleProbe();
+            return;
+        }
+        if (session) synchronize();
+        else probeAccess();
     }
 
     function hasUnsavedFields() {
@@ -327,7 +410,7 @@
             headers: {'Accept': 'application/json'}, credentials: 'same-origin', redirect: 'manual',
             cache: 'no-store', signal: AbortSignal.timeout(4500),
         });
-        if ([502, 503, 504].includes(web.status)) {
+        if (web.status >= 500) {
             unavailable();
             return;
         }
@@ -351,18 +434,18 @@
             openingOnline || Date.now() < retryAfter) return;
         onlineOperation = true;
         const token = session.token;
+        const version = connectionVersion;
+        reconnecting();
         try {
             const {response, data} = await api('offline/session', {}, token);
-            if (session?.token !== token || signingOut) return;
+            if (session?.token !== token || signingOut || version !== connectionVersion || !navigator.onLine) return;
+            if (response.ok || [401, 403, 429].includes(response.status)) connected();
             if (handleDenial(response, data)) return;
             if (!response.ok) {
-                if ([502, 503, 504].includes(response.status)) unavailable();
+                if (response.status >= 500) unavailable();
                 operational.sync('Envio pendente', 'warning');
                 return;
             }
-            offlineFallback = false;
-            serverReachable = true;
-            operational.connectivity(true);
             if (!await applySession(data, token, true)) return;
             const snapshot = session;
             if (!await openCadastro(snapshot, message.textContent)) return;
@@ -392,7 +475,7 @@
                     await access('drafts', 'readwrite', store => store.delete(draft.id));
                     sent = sentSinceOpening = true;
                 } else {
-                    if ([502, 503, 504].includes(result.response.status)) unavailable();
+                    if (result.response.status >= 500) unavailable();
                     show('cadastro', 'Envio pendente. O sistema tentará novamente.');
                     break;
                 }
@@ -412,25 +495,18 @@
         } catch {
             unavailable();
             operational.sync('Envio pendente', 'warning');
-            if (session?.token === token && !app('cadastro').hidden && !sentSinceOpening) {
-                show('cadastro', 'Sem comunicação com o servidor. Os rascunhos continuam neste aparelho.');
-            }
         } finally {
             onlineOperation = false;
-            clearTimeout(probeTimer);
-            if (session && !openingOnline) {
-                const interval = 5000; // Retry automatically if editing or a guide temporarily blocked the return.
-                probeTimer = setTimeout(() => { if (!document.hidden) synchronize(); },
-                    Math.max(interval, retryAfter - Date.now()));
-            }
+            scheduleProbe();
         }
     }
 
     login.addEventListener('submit', async event => {
         event.preventDefault();
         const button = event.submitter;
-        if (signingOut || button.disabled) return;
-        button.disabled = true;
+        if (signingOut || button.disabled || !serverReachable || loginPending) return;
+        loginPending = true;
+        updateLoginAvailability();
         try {
             const body = Object.fromEntries(new FormData(login));
             body.device_name = 'Aplicativo Rancho';
@@ -439,6 +515,7 @@
                 method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
             }, null);
             if (data.code === 'license_inactive') {
+                accessLicenseBlocked = true;
                 block(data.message);
             } else if (response.ok) {
                 await applySession(data, data.token);
@@ -446,13 +523,17 @@
                 app('otp-field').hidden = true;
                 if (await openCadastro(session)) await synchronize();
             } else {
+                if (response.status >= 500) unavailable();
                 app('otp-field').hidden = data.code !== 'totp_required';
                 show('acesso', data.message || 'Não foi possível entrar.');
             }
         } catch {
-            show('acesso', 'O primeiro acesso precisa de conexão com o servidor do Rancho e armazenamento disponível.');
+            unavailable();
+            show('acesso', 'Não foi possível entrar. Tente novamente quando o Rancho estiver conectado.');
         } finally {
-            button.disabled = false;
+            loginPending = false;
+            updateLoginAvailability();
+            scheduleProbe();
         }
     });
 
@@ -539,33 +620,19 @@
             signingOut = false;
         }
         if (!session && !revoked) show('acesso', 'Acesso removido deste aparelho. A revogação no servidor depende de conexão.');
+        refreshConnection();
     }
 
     app('sair').addEventListener('click', logout);
     app('sair-bloqueio').addEventListener('click', logout);
-    function showFirstAccess() {
-        const online = navigator.onLine && !offlineFallback;
-        operational.connectivity(online);
-        login.toggleAttribute('hidden', !online);
-        login.classList.toggle('d-grid', online);
-        app('offline-online-login').hidden = !online;
-        app('offline-setup-link').hidden = !online;
-        show('acesso', online ? '' : 'Este aparelho ainda não está pronto para uso offline. Conecte-se ao Rancho e entre pelo app uma vez.');
-    }
     app('offline-online-login').addEventListener('click', event => {
-        if (!navigator.onLine || offlineFallback) event.preventDefault();
+        if (!navigator.onLine || !serverReachable) event.preventDefault();
     });
-    window.addEventListener('online', () => {
-        offlineFallback = false;
-        if (!session) {
-            operational.connectivity(true);
-            showFirstAccess();
-        }
-        synchronize();
-    });
+    window.addEventListener('online', refreshConnection);
     window.addEventListener('offline', () => {
+        connectionVersion++;
         unavailable();
-        if (!session) showFirstAccess();
+        scheduleProbe();
     });
     window.addEventListener('storage', event => {
         if (event.key !== storageKey) return;
@@ -574,24 +641,26 @@
     });
 
     async function start() {
-        if (!navigator.onLine || offlineFallback) operational.connectivity(false);
+        updateLoginAvailability();
+        if (!navigator.onLine || fallbackUrl) unavailable();
         if (!isSecureContext || !crypto.subtle) {
             show('bloqueio', 'Abra o endereço HTTPS do Rancho para habilitar Chamados Off-line.');
             return;
         }
         if (session?.token) {
             await openCadastro(session);
-            synchronize();
         } else {
             navigate('login');
-            showFirstAccess();
+            show('acesso');
         }
+        refreshConnection();
         setInterval(() => { if (session && !app('cadastro').hidden) check(session); }, 15000);
-        window.addEventListener('focus', () => { if (!document.hidden) synchronize(); });
+        window.addEventListener('focus', refreshConnection);
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && session) {
-                if (!app('cadastro').hidden) check(session);
-                synchronize();
+            if (document.hidden) clearTimeout(probeTimer);
+            else {
+                if (session && !app('cadastro').hidden) check(session);
+                refreshConnection();
             }
         });
     }

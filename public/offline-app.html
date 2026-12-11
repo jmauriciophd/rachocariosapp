@@ -7,17 +7,17 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Chamados Off-line · Rancho dos Canários</title>
     <link rel="stylesheet" href="assets/bootstrap.min.css">
-    <link rel="stylesheet" href="assets/rancho-offline.css?v=3">
+    <link rel="stylesheet" href="assets/rancho-offline.css?v=4">
     <link rel="stylesheet" href="assets/ticket-photos.css">
     <link rel="stylesheet" href="assets/rancho-guide.css?v=1">
     <link rel="manifest" href="rancho.webmanifest">
     <link rel="apple-touch-icon" href="assets/rancho-marca-192.png">
     <script defer src="assets/rancho-app.js?v=4" data-worker="rancho-sw.js"></script>
-    <script defer src="assets/rancho-offline-operations.js?v=3"></script>
+    <script defer src="assets/rancho-offline-operations.js?v=4"></script>
     <script defer src="assets/rancho-offline-storage.js"></script>
     <script defer src="assets/rancho-guide.js?v=1"></script>
     <script defer src="assets/ticket-photos.js?v=3"></script>
-    <script defer src="assets/rancho-offline.js?v=6"></script>
+    <script defer src="assets/rancho-offline.js?v=7"></script>
 </head>
 <body>
 <main class="container rancho-offline-shell">
@@ -28,10 +28,11 @@
             <h1>Chamados Off-line</h1>
         </div>
         <div class="rancho-offline-health" role="group" aria-label="Estado da conexão">
-            <span id="offline-connectivity" class="badge text-bg-secondary" role="status">Verificando conexão</span>
-            <span id="offline-sync" class="badge text-bg-secondary" role="status">Sincronização</span>
+            <span id="offline-connectivity" class="badge text-bg-secondary">Verificando conexão</span>
+            <span id="offline-sync" class="badge text-bg-secondary" role="status" hidden>Sincronização</span>
         </div>
     </header>
+    <p id="offline-connection-message" class="rancho-offline-connection-message" role="status" aria-atomic="true" hidden></p>
     <p id="aviso-licenca" class="alert alert-danger py-2" role="status" hidden></p>
     <p id="mensagem" class="alert alert-secondary" role="status">Verificando acesso neste aparelho…</p>
     <section id="acesso" aria-labelledby="offline-access-title" hidden>
