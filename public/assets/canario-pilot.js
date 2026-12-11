@@ -17,6 +17,61 @@
     const idle = state.textContent;
     const initial = log.firstElementChild.textContent;
     let pending, drag, skipClick = false, anchor = null;
+    const mascot = root.querySelector('[data-canario-mascot]');
+    const soundButton = root.querySelector('[data-canario-sound]');
+    const Sound = window.AudioContext || window.webkitAudioContext;
+    let audio, sound = false, animation;
+
+    function sing() {
+        if (!mascot || panel.hidden || !navigator.onLine) return;
+        mascot.classList.remove('is-singing');
+        void mascot.offsetWidth;
+        mascot.classList.add('is-singing');
+        clearTimeout(animation);
+        animation = setTimeout(() => mascot.classList.remove('is-singing'), 1450);
+        if (!sound || audio?.state !== 'running') return;
+        const now = audio.currentTime;
+        for (const [i, delay] of [0, .145, .32].entries()) {
+            const start = now + delay;
+            const oscillator = audio.createOscillator();
+            const volume = audio.createGain();
+            oscillator.frequency.setValueAtTime(1580 + 210 * i, start);
+            oscillator.frequency.exponentialRampToValueAtTime(2650 + 140 * i, start + .046);
+            oscillator.frequency.exponentialRampToValueAtTime(1850 + 150 * i, start + .105);
+            volume.gain.setValueAtTime(.001, start);
+            volume.gain.exponentialRampToValueAtTime(.024, start + .02);
+            volume.gain.exponentialRampToValueAtTime(.001, start + .112);
+            oscillator.connect(volume);
+            volume.connect(audio.destination);
+            oscillator.start(start);
+            oscillator.stop(start + .12);
+            oscillator.onended = () => { oscillator.disconnect(); volume.disconnect(); };
+        }
+    }
+    if (Sound && soundButton) {
+        soundButton.hidden = false;
+        soundButton.addEventListener('click', async () => {
+            soundButton.disabled = true;
+            try {
+                if (sound) {
+                    sound = false;
+                    await audio.suspend();
+                } else {
+                    audio ??= new Sound();
+                    await audio.resume();
+                    sound = audio.state === 'running';
+                }
+            } catch {
+                sound = false;
+            } finally {
+                soundButton.setAttribute('aria-pressed', String(sound));
+                soundButton.textContent = sound ? 'Som ligado' : 'Som desligado';
+                soundButton.disabled = false;
+            }
+            if (sound) sing();
+        });
+    }
+
 
     function area() {
         const viewport = window.visualViewport;
@@ -63,10 +118,12 @@
     restore();
 
     function expanded(value, focus = true) {
+        const opening = value && panel.hidden;
         panel.hidden = !value;
         button.setAttribute('aria-expanded', String(value));
         if (value) {
             fitPanel();
+            if (opening) sing();
             if (focus) close.focus({preventScroll: true});
         } else if (focus) button.focus({preventScroll: true});
     }
@@ -246,6 +303,7 @@
             }
             render(await response.json());
             state.textContent = idle;
+            sing();
         } catch {
             if (!navigator.onLine) offline();
             else state.textContent = 'Sem resposta do servidor. Tente novamente ou use os atalhos.';

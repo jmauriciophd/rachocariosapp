@@ -6,6 +6,9 @@ No .env de homologação, configure `RANCHO_CANARIO_PILOT=true` e execute `php a
 
 Com o complemento desativado, o botão disponibiliza os atalhos manuais, sem a caixa de consulta. Para retirar o piloto por inteiro, defina `RANCHO_CANARIO_PILOT=false` e limpe o cache de configuração.
 
+## Mascote animado
+O Canário usa a paleta verde, creme e dourada do Rancho. Ele dá um piado visual curto ao abrir o painel e ao receber uma resposta. Ative **Som desligado** para ouvir um canto sintético curto; o microfone nunca é usado. O som volta desligado quando a página é recarregada. A opção de movimento reduzido do dispositivo remove o movimento sem afetar a consulta. Com o complemento desativado, o painel fica no modo manual, sem canto.
+
 ## Pesquisas integradas
 O Canário usa o mesmo campo em Visão geral, Chamados, Relatórios, Base de conhecimento e funcionários. Com ele habilitado, a seta ou Enter encaminha o texto para o Canário. **Pesquisa padrão** mantém a tela e os filtros antigos. Filtros avançados, atalhos e exportações continuam separados. A pesquisa de pasta em Backup continua nativa e pode abrir o Canário pelo botão secundário.
 

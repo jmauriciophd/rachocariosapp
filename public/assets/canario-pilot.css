@@ -1,12 +1,13 @@
-.canario-pilot { position:fixed; right:1.25rem; bottom:1.25rem; z-index:1040; width:3.4rem; height:3.4rem; }
+.canario-pilot { --canario-pine:var(--pine,#204b42); --canario-green:var(--green,#376e60); --canario-paper:var(--paper,#f8f7ef); --canario-gold:#f0cb6f; --canario-ink:var(--ink,#223a34); position:fixed; right:1.25rem; bottom:1.25rem; z-index:1040; width:3.4rem; height:3.4rem; }
 .canario-pilot [hidden] { display:none!important; }
-.canario-launcher { display:grid; width:100%; height:100%; place-items:center; background:#204b42; color:#fff; border:2px solid #e0bd5f; border-radius:50%; touch-action:none; box-shadow:0 5px 17px #10281e38; cursor:grab; }
-.canario-launcher:hover { background:#2c6051; }
+.canario-launcher { display:grid; width:100%; height:100%; place-items:center; background:var(--canario-pine); color:#fff; border:2px solid #e0bd5f; border-radius:50%; touch-action:none; box-shadow:0 5px 17px #10281e38; cursor:grab; }
+.canario-launcher:hover { background:var(--canario-green); }
 .canario-pilot :focus-visible { outline:3px solid #bc7707; outline-offset:2px; }
-.canario-panel { position:fixed; display:flex; flex-direction:column; width:min(360px,calc(100vw - 24px)); max-height:min(480px,calc(100dvh - 24px)); overflow:auto; z-index:1; color:#173e33; background:#fffefa; border:1px solid #c4d3ca; border-radius:16px; box-shadow:0 12px 35px #10281e35; font-size:.88rem; text-align:left; }
-.canario-head { display:flex; align-items:center; justify-content:space-between; color:white; background:#204b42; padding:10px 12px; }
+.canario-panel { position:fixed; display:flex; flex-direction:column; width:min(360px,calc(100vw - 24px)); max-height:min(480px,calc(100dvh - 24px)); overflow:auto; z-index:1; color:var(--canario-ink); background:var(--canario-paper); border:1px solid #c4d3ca; border-radius:16px; box-shadow:0 12px 35px #10281e35; font-size:.88rem; text-align:left; }
+.canario-head { display:flex; align-items:center; justify-content:space-between; color:white; background:var(--canario-pine); padding:10px 12px; }
+.canario-head strong { color:var(--canario-gold); }
 .canario-head strong,.canario-head span { display:block; }
-.canario-head span { color:#f0db9d; font-size:.75rem; }
+.canario-head span { color:var(--canario-gold); font-size:.75rem; }
 .canario-head button { background:transparent; border:1px solid #88a99a; border-radius:8px; color:white; padding:0 10px; font-size:1.25rem; }
 .canario-state { padding:5px 12px; margin:0; color:#184d3b; background:#ecf4ed; }
 .canario-log { overflow:auto; min-height:50px; max-height:240px; padding:10px 12px; }
@@ -17,8 +18,8 @@
 .canario-suggestions,.canario-links { display:flex; flex-wrap:wrap; gap:6px 9px; padding:5px 12px 8px; }
 .canario-suggestions button { background:#fff8e4; color:#254136; border:1px solid #dec47d; border-radius:12px; padding:4px 9px; }
 .canario-form { display:flex; padding:6px 12px 8px; gap:6px; margin:0; }
-.canario-form input { flex:1; min-width:0; border:1px solid #8ca598; border-radius:9px; padding:7px 8px; background:white; font-size:16px; color:#173e33; }
-.canario-form button { background:#204b42; border:0; color:white; border-radius:9px; min-width:42px; font-size:1.15rem; }
+.canario-form input { flex:1; min-width:0; border:1px solid #8ca598; border-radius:9px; padding:7px 8px; background:white; font-size:16px; color:var(--canario-ink); }
+.canario-form button { background:var(--canario-pine); border:0; color:white; border-radius:9px; min-width:42px; font-size:1.15rem; }
 .canario-form button:disabled { opacity:.6; }
 .canario-links { border-top:1px solid #e2e9e1; font-size:.78rem; }
 @media(max-width:720px){.canario-pilot { right:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 82px); }}
@@ -26,3 +27,32 @@
 .canario-search-buttons[hidden] { display:none; }
 .canario-search-buttons .btn { font-size:.7rem; line-height:1.2; }
 .canario-log h3 { font-size:.84rem; margin:8px 0 3px; font-weight:700; }
+
+.canario-launcher .canario-bird { display:block; width:38px; height:33px; }
+.canario-mascot-strip { display:flex; align-items:center; justify-content:flex-end; gap:6px; padding:0 14px; min-height:56px; }
+.canario-mascot { position:relative; width:75px; height:54px; display:grid; align-items:center; }
+.canario-mascot .canario-bird { width:61px; height:49px; overflow:visible; transform-origin:55% 85%; }
+.canario-mascot .canario-wing { transform-origin:43px 47px; }
+.canario-mascot .canario-beak { transform-origin:87px 39px; }
+.canario-notes { position:absolute; inset:0; color:#775300; pointer-events:none; font-weight:800; }
+.canario-notes span { position:absolute; opacity:0; }
+.canario-notes span:nth-child(1) { top:15px; right:7px; }
+.canario-notes span:nth-child(2) { top:6px; right:1px; }
+.canario-notes span:nth-child(3) { top:0; right:11px; }
+.canario-sound { border:1px solid #8da49b; border-radius:99px; background:#fff; color:var(--canario-pine); padding:4px 9px; font-size:.75rem; }
+.canario-sound[aria-pressed=true] { background:var(--canario-pine); color:#fff; }
+.canario-mascot.is-singing .canario-bird { animation:canario-bop .28s ease-in-out 5 alternate; }
+.canario-mascot.is-singing .canario-wing { animation:canario-flap .28s ease-in-out 5 alternate; }
+.canario-mascot.is-singing .canario-beak { animation:canario-chirp .28s ease-in-out 5 alternate; }
+.canario-mascot.is-singing .canario-notes span { animation:canario-note 1s ease-out both; }
+.canario-mascot.is-singing .canario-notes span:nth-child(2) { animation-delay:.15s; }
+.canario-mascot.is-singing .canario-notes span:nth-child(3) { animation-delay:.3s; }
+@keyframes canario-bop { to { transform:translateY(-4px) rotate(4deg); } }
+@keyframes canario-flap { to { transform:rotate(-12deg); } }
+@keyframes canario-chirp { to { transform:rotate(16deg); } }
+@keyframes canario-note { 12% { opacity:1; } to { opacity:0; transform:translate(5px,-10px); } }
+@media(prefers-reduced-motion:reduce) {
+    .canario-mascot.is-singing .canario-bird,.canario-mascot.is-singing .canario-wing,
+    .canario-mascot.is-singing .canario-beak,.canario-mascot.is-singing .canario-notes span { animation:none; }
+    .canario-mascot.is-singing .canario-notes span { opacity:1; }
+}
