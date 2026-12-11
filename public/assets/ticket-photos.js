@@ -30,6 +30,8 @@
         return;
     }
 
+    widget.dataset.photosEnhanced = "true";
+
     function syncInput() {
         const transfer = new DataTransfer();
         for (const item of selected) transfer.items.add(item.file);
@@ -64,7 +66,7 @@
             return item;
         }));
         previews.hidden = selected.length === 0;
-        summary.hidden = selected.length === 0 && error.hidden;
+        summary.hidden = gallery.disabled || (selected.length === 0 && error.hidden);
         form.toggleAttribute('data-ticket-photo-pending', selected.length > 0);
         status.textContent = selected.length + ' de ' + maxCount + ' fotos selecionadas.';
     }
@@ -79,6 +81,7 @@
     }
 
     function addFiles(files) {
+        if (gallery.disabled) return;
         const messages = new Set();
         const known = new Set(selected.map(item => identity(item.file)));
         for (const file of files) {
@@ -114,6 +117,23 @@
         toggle.setAttribute('aria-expanded', String(open));
     }
 
+    function clearSelection() {
+        endDrag();
+        setMenu(false);
+        for (const item of selected.splice(0)) URL.revokeObjectURL(item.url);
+        syncInput();
+        clearError();
+        render();
+    }
+
+    widget.addEventListener('rancho:photos-restore', event => {
+        if (gallery.disabled) return;
+        clearSelection();
+        addFiles(event.detail);
+    });
+    widget.addEventListener('rancho:photo-permission', () => {
+        if (gallery.disabled) clearSelection();
+    });
     toggle.addEventListener('click', () => setMenu(options.hidden));
     widget.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || options.hidden) return;
@@ -139,23 +159,23 @@
     }
 
     form.addEventListener('dragenter', event => {
-        if (!hasDraggedFiles(event)) return;
+        if (gallery.disabled || !hasDraggedFiles(event)) return;
         event.preventDefault();
         dragDepth++;
         titleRow.setAttribute('data-photo-dragging', '');
     });
     form.addEventListener('dragover', event => {
-        if (!hasDraggedFiles(event)) return;
+        if (gallery.disabled || !hasDraggedFiles(event)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';
         titleRow.setAttribute('data-photo-dragging', '');
     });
     form.addEventListener('dragleave', event => {
-        if (!hasDraggedFiles(event)) return;
+        if (gallery.disabled || !hasDraggedFiles(event)) return;
         if (--dragDepth <= 0) endDrag();
     });
     form.addEventListener('drop', event => {
-        if (!event.dataTransfer?.files.length && !hasDraggedFiles(event)) return;
+        if (gallery.disabled || (!event.dataTransfer?.files.length && !hasDraggedFiles(event))) return;
         event.preventDefault();
         endDrag();
         setMenu(false);
@@ -166,18 +186,12 @@
         addFiles([...camera.files]);
         camera.value = '';
     });
-    form.addEventListener('reset', () => {
-        endDrag();
-        setMenu(false);
-        for (const item of selected.splice(0)) URL.revokeObjectURL(item.url);
-        clearError();
-        render();
-    });
+    form.addEventListener('reset', clearSelection);
     window.addEventListener('pagehide', event => {
         if (!event.persisted) for (const item of selected) URL.revokeObjectURL(item.url);
     });
 
     widget.querySelector('[data-photo-native]').hidden = true;
-    widget.querySelector('[data-photo-tools]').hidden = false;
-    if (gallery.files.length) addFiles([...gallery.files]);
+    widget.querySelector('[data-photo-tools]').hidden = gallery.disabled;
+    if (!gallery.disabled && gallery.files.length) addFiles([...gallery.files]);
 })();

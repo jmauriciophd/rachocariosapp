@@ -335,7 +335,7 @@ class TicketController
         abort_unless($user->allows('tickets.create'), 403);
         $simpleOffline = $request->routeIs('api.offline.store') && $request->boolean('offline_intake');
         if ($simpleOffline || $user->role === 'recepcao' || $request->routeIs('assistant.confirm', 'tickets.intake.store')) {
-            $canAttachMultiple = $request->routeIs('tickets.intake.store') && $user->role !== 'recepcao';
+            $canAttachMultiple = ($simpleOffline || $request->routeIs('tickets.intake.store')) && $user->role !== 'recepcao';
             $photoRules = 'nullable|prohibits:photos|image|mimes:jpg,jpeg,png,webp|max:5120';
             if ($simpleOffline) {
                 $photoRules .= '|dimensions:max_width=10000,max_height=10000';
@@ -345,9 +345,15 @@ class TicketController
                 'submission_key' => 'nullable|uuid',
                 'queue_user' => 'required_with:submission_key|nullable|integer|in:'.$user->id,
                 'photo' => $user->role === 'recepcao' ? 'prohibited' : $photoRules,
+                'offline_photo_count' => $simpleOffline ? 'sometimes|required|integer|min:0|max:5' : 'prohibited',
                 'photos' => $canAttachMultiple ? 'nullable|array|list|max:5|prohibits:photo' : 'prohibited',
                 'photos.*' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=10000,max_height=10000',
             ], self::PHOTO_MESSAGES);
+            if (isset($data['offline_photo_count']) && (int) $data['offline_photo_count'] !== count($data['photos'] ?? [])) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'photos' => 'Nem todas as fotos chegaram ao servidor. Confira os limites de upload e revise o envio.',
+                ]);
+            }
             $ticket = new Ticket([
                 'title' => $data['title'], 'description' => $data['description'], 'area' => 'comum',
                 'location' => 'A definir', 'category' => 'outros', 'priority' => 'media', 'occupancy' => 'na',

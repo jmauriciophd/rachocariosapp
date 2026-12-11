@@ -66,3 +66,9 @@ body { margin: 0; background: var(--rancho-offline-paper); color: var(--rancho-o
 [data-quick-search] > .d-flex { display: flex; gap: .5rem; margin-block: .25rem .65rem; }
 [data-quick-query] { flex: 1 1 auto; min-width: 0; }
 [data-quick-local-submit] { flex: 0 0 auto; }
+
+#novo-chamado .ticket-photo-toggle { border-radius: 50%; padding: 0; }
+#novo-chamado .ticket-photo-options { z-index: 6; }
+#novo-chamado .rancho-offline-register { justify-self: start; }
+#novo-chamado .ticket-photo-previews { padding: 0; list-style: none; }
+#novo-chamado textarea { resize: vertical; }

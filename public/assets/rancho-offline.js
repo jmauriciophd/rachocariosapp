@@ -4,6 +4,14 @@
     const message = app('mensagem');
     const login = app('form-login');
     const form = app('novo-chamado');
+    const gallery = app('intake-photos');
+    const photoWidget = gallery.closest('[data-ticket-photos]');
+    const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const photosOf = draft => draft.photos ?? (draft.attachment ? [draft.attachment] : []);
+    const attachmentFile = record => new File(
+        [Uint8Array.from(atob(record.data), char => char.charCodeAt(0))],
+        record.name, {type: record.type}
+    );
     const licenseBanner = app('aviso-licenca');
     const operational = window.RanchoOfflineOperations;
     const decoder = new TextDecoder();
@@ -151,21 +159,42 @@
         return {data: btoa(binary), name: file.name, type: file.type};
     }
 
-    function multipart(fields, fieldName, record) {
+    function multipart(fields, note, decoded) {
         const data = new FormData();
         for (const [key, value] of Object.entries(fields)) data.append(key, value);
-        if (record) {
-            const bytes = Uint8Array.from(atob(record.data), char => char.charCodeAt(0));
-            data.append(fieldName, new Blob([bytes], {type: record.type}), record.name);
+        if (note) {
+            if (decoded.attachment) data.append('attachment', attachmentFile(decoded.attachment));
+        } else if (decoded.photos) {
+            data.append('offline_photo_count', String(decoded.photos.length));
+            for (const photo of decoded.photos) data.append('photos[]', attachmentFile(photo));
+        } else if (decoded.attachment) {
+            // Older cached app versions saved a single attachment under this key.
+            data.append('photo', attachmentFile(decoded.attachment));
         }
         return data;
     }
 
-    async function saveDraft(snapshot, data, file, kind = 'create', protocol = null) {
+    async function saveDraft(snapshot, data, files, kind = 'create', protocol = null) {
         const revision = editing?.kind === kind && editing?.protocol === protocol ? editing : null;
-        const keepAttachment = kind === 'note' || snapshot.access?.intake !== true;
-        const attachment = await fileRecord(file) ?? (keepAttachment ? revision?.attachment : null) ?? null;
-        const encrypted = await encrypt(snapshot.user.id, {fields: data, attachment});
+        let payload;
+        if (kind === 'note') {
+            payload = {fields: data, attachment: await fileRecord(files) ?? revision?.attachment ?? null};
+        } else {
+            const photos = [];
+            if (snapshot.access?.intake !== true) {
+                if (files.length > 5) throw Error('Selecione até 5 fotos.');
+                for (const file of files) {
+                    if (!imageTypes.has(file.type) && (file.type || !/\.(?:jpe?g|png|webp)$/i.test(file.name))) {
+                        throw Error('Escolha fotos em JPG, PNG ou WebP.');
+                    }
+                    const photo = await fileRecord(file);
+                    if (photo) photos.push(photo);
+                }
+                if (revision?.unrestoredPhotos && !photos.length) photos.push(...revision.unrestoredPhotos);
+            }
+            payload = {fields: data, photos};
+        }
+        const encrypted = await encrypt(snapshot.user.id, payload);
         if (!await check(snapshot)) return false;
         await access('drafts', 'readwrite', store => store.put({
             id: revision?.id ?? crypto.randomUUID(), account: snapshot.user.id, kind, protocol, ...encrypted,
@@ -195,14 +224,21 @@
                         editing = {id: draft.id, kind: draft.kind || 'create', protocol: draft.protocol ?? null, attachment: decoded.attachment};
                         if (draft.kind === 'note') {
                             operational.openNote(draft.protocol, fields.note);
+                            if (decoded.attachment) show('cadastro', 'O anexo salvo será mantido se você não selecionar outro.');
                         } else {
-                            for (const [name, value] of Object.entries(fields)) {
-                                if (form.elements[name]) form.elements[name].value = value;
+                            form.reset();
+                            form.elements.title.value = fields.title ?? '';
+                            form.elements.description.value = fields.description ?? '';
+                            if (!gallery.disabled) {
+                                const photos = photosOf(decoded);
+                                if (photoWidget.dataset.photosEnhanced === 'true') {
+                                    photoWidget.dispatchEvent(new CustomEvent('rancho:photos-restore', {detail: photos.map(attachmentFile)}));
+                                } else if (photos.length) {
+                                    editing.unrestoredPhotos = photos;
+                                    show('cadastro', 'As fotos salvas serão mantidas se você não selecionar outras.');
+                                }
                             }
                             form.elements.title.focus();
-                        }
-                        if (decoded.attachment && (draft.kind === 'note' || session.access?.intake !== true)) {
-                            show('cadastro', 'O anexo salvo será mantido se você não selecionar outro.');
                         }
                     } catch {
                         show('cadastro', 'Não foi possível recuperar o rascunho.');
@@ -222,9 +258,14 @@
 
     async function openCadastro(snapshot, text = '') {
         if (!await check(snapshot)) return false;
-        const hidePhoto = snapshot.access?.intake === true;
-        app('offline-photo').hidden = hidePhoto;
-        form.elements.photo.disabled = hidePhoto;
+        const hidePhoto = !snapshot.access?.create || snapshot.access?.intake === true;
+        if (gallery.disabled !== hidePhoto) {
+            gallery.disabled = hidePhoto;
+            if (hidePhoto) gallery.value = '';
+            photoWidget.querySelector('[data-photo-tools]').hidden = hidePhoto || photoWidget.dataset.photosEnhanced !== 'true';
+            photoWidget.querySelector('[data-photo-native]').hidden = hidePhoto || photoWidget.dataset.photosEnhanced === 'true';
+            photoWidget.dispatchEvent(new Event('rancho:photo-permission'));
+        }
         app('usuario').textContent = snapshot.user.name;
         navigate('cadastro');
         show('cadastro', text);
@@ -269,7 +310,7 @@
     function hasUnsavedFields() {
         const note = app('offline-note');
         return savingDraft || Boolean(editing) || (!form.hidden &&
-            Boolean(form.elements.title.value || form.elements.description.value || form.elements.photo.files.length)) ||
+            Boolean(form.elements.title.value || form.elements.description.value || gallery.files.length)) ||
             (!note.hidden && Boolean(note.elements.note.value || note.elements.attachment.files.length));
     }
 
@@ -329,13 +370,15 @@
                 const path = note ? 'offline/chamados/' + draft.protocol + '/andamento' : 'offline/chamados';
                 operational.sync('Sincronizando…', 'primary');
                 const result = await api(path, {method: 'POST',
-                    body: multipart(fields, note ? 'attachment' : 'photo', decoded.attachment),
+                    body: multipart(fields, note, decoded),
                 }, token);
                 if (session !== snapshot || signingOut) return;
                 if (handleDenial(result.response, result.data)) return;
                 if ([403, 404, 409, 413, 422].includes(result.response.status)) {
-                    draft.error = Object.values(result.data.errors || {}).flat().join(' ') ||
-                        result.data.message || 'O servidor não aceitou este registro. Revise antes de reenviar.';
+                    draft.error = result.response.status === 413
+                        ? 'O servidor não aceitou o tamanho total das fotos. Remova algumas e tente novamente.'
+                        : Object.values(result.data.errors || {}).flat().join(' ') ||
+                            result.data.message || 'O servidor não aceitou este registro. Revise antes de reenviar.';
                     await access('drafts', 'readwrite', store => store.put(draft));
                 } else if (result.response.ok && result.data.id) {
                     await access('drafts', 'readwrite', store => store.delete(draft.id));
@@ -414,17 +457,16 @@
         try {
             if (!await check(snapshot)) return;
             const body = new FormData(form);
-            const photo = body.get('photo');
-            body.delete('photo');
+            const photos = body.getAll('photos[]').filter(file => file instanceof File && file.size);
             const fields = {title: body.get('title'), description: body.get('description'), offline_intake: '1'};
-            if (!await saveDraft(snapshot, fields, photo)) return;
+            if (!await saveDraft(snapshot, fields, photos)) return;
             if (session !== snapshot || signingOut) return;
             form.reset();
             show('cadastro', 'Salvo neste aparelho. Aguardando protocolo do servidor.');
             await list(snapshot);
         } catch (error) {
             if (session === snapshot && !signingOut) show('cadastro',
-                error.message?.includes('5 MB') ? error.message : 'Não foi possível salvar. Os campos continuam preenchidos.');
+                /5 MB|5 fotos|JPG/.test(error.message || '') ? error.message : 'Não foi possível salvar. Os campos continuam preenchidos.');
         } finally {
             savingDraft = false;
             button.disabled = false;

@@ -37,6 +37,6 @@
 </form>
 <script defer src="{{ asset('assets/ticket-note.js') }}?v=2"></script>
 @if(auth()->user()->role !== 'recepcao')
-    <script defer src="{{ asset('assets/ticket-photos.js') }}?v=2"></script>
+    <script defer src="{{ asset('assets/ticket-photos.js') }}?v=3"></script>
 @endif
 @endsection

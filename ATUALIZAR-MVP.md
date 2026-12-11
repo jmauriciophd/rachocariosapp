@@ -15,7 +15,7 @@ Este pacote complementa o projeto Laravel já instalado. Inclui os arquivos alte
    php artisan route:list
    ```
 
-   Se o projeto ainda estiver sem dependências ou sem `composer.lock`, rode `composer install --no-dev --optimize-autoloader` no lugar do primeiro comando. O QR usa a extensão XMLWriter do PHP. Use PHP 8.2 ou superior e mantenha `pdo_mysql`, `fileinfo` e `mbstring` habilitadas. Para fotos de 5 MB, configure o PHP com `upload_max_filesize=6M` e `post_max_size=8M` ou valores superiores. Reinicie o Apache se alterar o PHP.
+   Se o projeto ainda estiver sem dependências ou sem `composer.lock`, rode `composer install --no-dev --optimize-autoloader` no lugar do primeiro comando. O QR usa a extensão XMLWriter do PHP. Use PHP 8.2 ou superior e mantenha `pdo_mysql`, `fileinfo` e `mbstring` habilitadas. Para até cinco fotos de 5 MB por chamado, configure o PHP com `upload_max_filesize=6M`, `post_max_size=32M` e `max_file_uploads=5` ou valores superiores. Reinicie o Apache se alterar o PHP.
 4. Preserve `public/assets/bootstrap.min.css` da instalação anterior. Caso ele ainda não exista, baixe-o uma vez com o comando a seguir. Depois da instalação, o Bootstrap, a foto de fundo e os scripts são servidos pelo Apache local.
 
    ```powershell
@@ -106,6 +106,7 @@ O aviso contém protocolo, local, prioridade e link para o painel. O banco mant�
 
 1. Atualize a aplicação e execute `php artisan migrate` no ambiente de homologação. A migração mantém a foto antiga e acrescenta as demais à abertura manual. Inclua o armazenamento privado da aplicação nos backups.
 2. Confira no PHP que atende ao Apache, não só no PHP de terminal: `upload_max_filesize = 5M` ou mais, `post_max_size = 32M` ou mais e `max_file_uploads = 5` ou mais. Reinicie o Apache depois de alterar o `php.ini`. Se houver proxy, verifique também o limite do corpo da requisição.
+   O mesmo limite se aplica a **Chamados Off-line**: o clipe ao lado do título permite câmera, galeria e prévia. Sem conexão, as fotos ficam na fila criptografada do aparelho com o chamado. Depois de atualizar, abra o PWA online para baixar os arquivos novos antes de testar sem rede; não limpe os dados do aplicativo se houver envios pendentes.
 3. Em **Novo chamado → Manual**, perfis que já podem anexar fotos encontram **Anexar fotos**, com câmera e galeria nos navegadores compatíveis. É possível conferir e remover fotos antes de registrar, até cinco por chamado, JPEG, PNG ou WebP de até 5 MB cada. O servidor confere os arquivos e só libera a visualização a perfis com acesso ao chamado. A abertura da Recepção mantém a regra sem fotos.
 4. Para homologar, teste no celular uma foto recém-tirada, mais duas da galeria, a remoção pela prévia e o registro. Confira as imagens no detalhe com uma conta autorizada. O envio múltiplo é do cadastro online; não use o modo offline como fila de fotos.
 

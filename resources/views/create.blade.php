@@ -84,6 +84,6 @@
 </form>
 @endsection
 @section('scripts')
-<script defer src="{{ asset('assets/ticket-photos.js') }}?v=2"></script>
+<script defer src="{{ asset('assets/ticket-photos.js') }}?v=3"></script>
 <script src="{{ asset('assets/chamado.js') }}?v=2" defer></script>
 @endsection
