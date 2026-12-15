@@ -1,4 +1,4 @@
-& 'C:\xampp\php\php.exe' -r 'echo PHP_INT_SIZE * 8;'
+$p = (Get-Process httpd | Select-Object -First 1).Path; $b = [IO.File]::ReadAllBytes($p); $i = [BitConverter]::ToInt32($b, 60); '{0:X4}  {1}' -f ([BitConverter]::ToUInt16($b, $i + 4)), $p
 
 # Atualização do Rancho dos Canários
 
