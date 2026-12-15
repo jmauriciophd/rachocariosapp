@@ -1,5 +1,4 @@
-$p = (Get-Process httpd | Select-Object -First 1).Path; $b = [IO.File]::ReadAllBytes($p); $i = [BitConverter]::ToInt32($b, 60); '{0:X4}  {1}' -f ([BitConverter]::ToUInt16($b, $i + 4)), $p
-
+& 'C:\php84\php.exe' -v; Test-Path 'C:\php84\php8apache2_4.dll'
 # Atualização do Rancho dos Canários
 
 Aplique os arquivos deste pacote sobre a instalação que já recebeu as atualizações do MVP, identidade, PWA, dashboard, prioridade de hóspedes e correção desktop.
