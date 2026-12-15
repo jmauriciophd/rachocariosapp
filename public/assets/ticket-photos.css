@@ -1,0 +1,61 @@
+.ticket-photo-title-row {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+.ticket-photo-title-row > .form-control { min-width: 0; }
+.ticket-photo-anchor { flex: 0 0 auto; position: relative; }
+.ticket-photo-toggle {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border-radius: 50%;
+}
+.ticket-photo-options {
+    position: absolute;
+    z-index: 5;
+    inset-block-start: calc(100% + .45rem);
+    inset-inline-end: 0;
+    inline-size: min(16rem, calc(100vw - 4rem));
+    padding: .65rem;
+    border: 1px solid var(--line, #d8ded8);
+    border-radius: .8rem;
+    background: #fff;
+    box-shadow: 0 .45rem 1rem #23352b1a;
+}
+.ticket-photo-options .btn { min-height: 44px; }
+.ticket-photo-previews { display: flex; flex-wrap: wrap; gap: .45rem; }
+.ticket-photo-preview { position: relative; flex: 0 0 auto; }
+.ticket-photo-preview img {
+    display: block;
+    inline-size: 60px;
+    block-size: 60px;
+    object-fit: cover;
+    border: 1px solid var(--line, #d8ded8);
+    border-radius: .7rem;
+}
+.ticket-photo-remove {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: 0;
+    display: grid;
+    place-items: center;
+    inline-size: 30px;
+    block-size: 30px;
+    color: #fff;
+    background: #143a30;
+    border: 1px solid #fff;
+    border-radius: 50%;
+    font-size: 1.2rem;
+    line-height: 1;
+}
+.ticket-photo-remove:focus-visible { outline: 2px solid #1f8b6c; outline-offset: 2px; }
+.ticket-photo-title-row[data-photo-dragging] {
+    outline: 2px dashed var(--brand, #1f8b6c);
+    outline-offset: 4px;
+    border-radius: .4rem;
+}
+.ticket-photo-intake [hidden] { display: none !important; }
+@media (pointer: coarse) { .ticket-photo-drop-tip { display: none; } }

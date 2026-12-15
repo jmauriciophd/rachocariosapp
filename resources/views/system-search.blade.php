@@ -2,8 +2,10 @@
 @section('title', 'Pesquisa geral')
 @section('content')
 <a href="{{ route('admin.dashboard') }}">Voltar à Visão geral</a>
-<h1 class="h2 mt-2 mb-3">Pesquisa geral</h1>
-@include('system-search-form', ['systemSearchTerm' => $term])
+<header class="rancho-query-header mt-2 mb-3">
+    <h1 class="h2 mb-0 rancho-query-title">Pesquisa geral</h1>
+    @include('system-search-form', ['systemSearchTerm' => $term, 'systemSearchCompact' => true])
+</header>
 @if($tickets->isNotEmpty())
     <section class="surface p-3 mb-3">
         <h2 class="h5">Chamados</h2>

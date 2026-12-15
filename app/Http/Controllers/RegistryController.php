@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccessProfile;
 use App\Models\HotelLocation;
 use App\Models\RequestType;
 use App\Models\Sector;
@@ -11,6 +12,10 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use App\Models\User;
 use App\Services\Operations;
+use App\Services\LoginIdentity;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -22,42 +27,74 @@ class RegistryController
     {
         abort_unless($request->user()->canAccessRegistry(), 403);
 
-        $employees = User::query()->orderBy('name')->paginate(15, ['*'], 'funcionarios')->withQueryString();
+        $employeeQuery = $request->query('buscar_funcionario');
+        $employeeQuery = is_string($employeeQuery) ? mb_substr(trim($employeeQuery), 0, 100) : '';
+        $employees = User::query()->employees()
+            ->when($employeeQuery !== '', function ($query) use ($employeeQuery) {
+                $term = '%'.$employeeQuery.'%';
+                $query->where(fn ($match) => $match->whereLike('name', $term)->orWhereLike('nickname', $term));
+            })->orderBy('name')->paginate(15, ['*'], 'funcionarios')->withQueryString();
         $locations = HotelLocation::query()->orderBy('name')->paginate(15, ['*'], 'locais')->withQueryString();
 
         $sectors = Sector::query()->orderBy('name')->get();
         $types = RequestType::query()->with('sector')->orderBy('name')->get();
-        return view('registries', compact('employees', 'locations', 'sectors', 'types'));
+        $profiles = $this->employeeProfiles($request->user());
+        $editableProfiles = AccessProfile::catalog()->reject(fn (AccessProfile $profile) => $profile->base_role === 'gestor');
+        $employeeSectors = $request->user()->isAdmin() ? $sectors : $sectors->where('id', $request->user()->sector_id);
+        return view('registries', compact('employees', 'locations', 'sectors', 'types', 'profiles', 'editableProfiles', 'employeeQuery', 'employeeSectors'));
     }
 
     public function employee(Request $request)
     {
         abort_unless($request->user()->allows('users.create'), 403);
 
-        if (is_string($request->input('email'))) {
-            $request->merge(['email' => mb_strtolower(trim($request->input('email')))]);
-        }
-
+        $profiles = $this->employeeProfiles($request->user());
+        $profile = $profiles->get(is_string($request->input('role')) ? $request->input('role') : '');
         $data = $request->validate([
             'name' => 'required|string|max:100',
-            'email' => 'required|email|max:190|unique:users',
-            'role' => ['required', Rule::in(array_keys(User::ROLES))],
-            'sector_id' => 'required_unless:role,gestor|nullable|integer|exists:sectors,id',
-            'phone' => ['nullable', 'string', 'max:25', 'regex:/^\+?[0-9() .-]{8,24}$/'],
-            'password' => ['bail', 'required', 'string', 'min:12', 'max:72', 'confirmed', function ($attribute, $value, $fail) {
-                if (strlen($value) > 72) {
-                    $fail('A senha deve ter até 72 bytes.');
-                }
-            }],
+            'role' => ['required', Rule::in($profiles->keys()->all())],
+            'phone' => LoginIdentity::phoneRules(),
+            'sector_id' => ['required', 'integer', Rule::exists('sectors', 'id')
+                ->when(!$request->user()->isAdmin(), fn ($rule) => $rule->where('id', $request->user()->sector_id))],
+            'password' => LoginIdentity::passwordRules($profile?->base_role === 'gestor'),
+        ], [
+            'sector_id.required' => 'Selecione o setor do funcionário.',
+            'sector_id.exists' => 'Selecione um setor disponível para o seu perfil.',
+            'password.size' => 'A senha deve ter 6 caracteres, com letras e números.',
+            'password.regex' => 'A senha deve ter 6 caracteres, com letras e números.',
         ]);
 
-        abort_if($data['role'] !== 'recepcao' && $data['role'] !== 'tecnico' && !$request->user()->isAdmin(), 403);
-        DB::transaction(function () use ($request, $data) {
-            $employee = User::create($data);
-            Operations::audit($request->user(), 'user.created', $employee->id, ['role' => $employee->role, 'sector_id' => $employee->sector_id]);
-        });
+        $data['role'] = $profile->base_role;
+        $data['access_profile_key'] = $profile->code === $profile->base_role ? null : $profile->code;
+        $data['email'] = Str::uuid().'@conta.rancho.invalid'; // Compatibility with existing users.email constraints.
+        $phoneKey = LoginIdentity::phoneKey(LoginIdentity::phone($data['phone']));
+        LoginIdentity::ensurePhoneAvailable($phoneKey);
 
-        return redirect()->route('registries.index')->with('success', 'Funcionário cadastrado.');
+        try {
+            $employee = DB::transaction(function () use ($request, $data, $phoneKey) {
+                $employee = new User($data);
+                $employee->forceFill(['phone_login_key' => $phoneKey])->save();
+                LoginIdentity::addNickname($employee);
+                Operations::audit($request->user(), 'user.created', $employee->id, ['role' => $employee->role, 'profile' => $employee->profileKey(), 'sector_id' => $employee->sector_id]);
+                return $employee;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            LoginIdentity::ensurePhoneAvailable($phoneKey);
+            throw ValidationException::withMessages(['name' => 'Outro cadastro foi salvo ao mesmo tempo. Tente novamente.']);
+        }
+
+        return redirect()->route('registries.index')->with('success', 'Funcionário cadastrado. Apelido de acesso: '.$employee->nickname.'.');
+    }
+
+    private function employeeProfiles(User $actor): \Illuminate\Support\Collection
+    {
+        if ($actor->isAdmin() && $actor->allows('users.roles')) {
+            return AccessProfile::catalog();
+        }
+
+        return AccessProfile::catalog()->filter(fn (AccessProfile $profile) =>
+            in_array($profile->code, ['recepcao', 'tecnico'], true)
+            && collect($profile->allowed())->every(fn (string $permission) => $actor->allows($permission)));
     }
 
     public function location(Request $request)
@@ -77,12 +114,18 @@ class RegistryController
 
     public function employeeSector(Request $request, User $employee)
     {
-        abort_unless($request->user()->allows('users.edit') && ($request->user()->isAdmin() || !$employee->isAdmin()), 403);
-        $data = $request->validate(['sector_id' => 'required|integer|exists:sectors,id']);
-        DB::transaction(function () use ($request, $employee, $data) {
-            $previous = $employee->sector_id;
-            $employee->update($data);
-            Operations::audit($request->user(), 'user.sector', $employee->id, ['before' => $previous, 'after' => $employee->sector_id]);
+        $actor = $request->user();
+        abort_unless($actor->canEditEmployee($employee), 403);
+        $data = $request->validate([
+            'sector_id' => ['required', 'integer', Rule::exists('sectors', 'id')
+                ->when(!$actor->isAdmin(), fn ($rule) => $rule->where('id', $actor->sector_id))],
+        ]);
+        DB::transaction(function () use ($actor, $employee, $data) {
+            $target = User::query()->lockForUpdate()->findOrFail($employee->id);
+            abort_unless($actor->canEditEmployee($target), 403);
+            $previous = $target->sector_id;
+            $target->update($data);
+            Operations::audit($actor, 'user.sector', $target->id, ['before' => $previous, 'after' => $target->sector_id]);
         });
 
         return back()->with('success', 'Setor do funcionário atualizado.');

@@ -1,39 +1,20 @@
 @php
-        $quickOnly = $quickOnly ?? false;
-        $isReportSearch = request()->routeIs('tickets.report');
-        $searchChoices = $isReportSearch ? [
-            ['Atrasados', null, route('tickets.report', ['quick' => 'atrasados'])],
-            ['Abertos hoje', null, route('tickets.report', ['quick' => 'hoje'])],
-            ['Em andamento', null, route('tickets.report', ['status' => 'andamento'])],
-            ['Concluídos', null, route('tickets.report', ['status' => 'concluida'])],
-            ['Tempo por funcionário', null, '#report-hours'],
-        ] : [
-            ['Ar-condicionado', 'ar-condicionado', null],
-            ['Vazamento', 'vazamento', null],
-            ['Iluminação', 'iluminação', null],
-            ['Cadastro de nomes', 'nomes', null],
-        ];
-        if (!$isReportSearch && !$quickOnly && isset($tickets)) {
-            foreach ($tickets->getCollection()->take(3) as $suggestedTicket) {
-                $searchChoices[] = ['#'.$suggestedTicket->id.' · '.\Illuminate\Support\Str::limit($suggestedTicket->title, 45), '#'.$suggestedTicket->id, null];
-            }
-        }
+    $quickOnly = $quickOnly ?? false;
+    $externalSearch = $externalSearch ?? false;
+    $filterFields = ['sector_id', 'assignee_id', 'status', 'priority', 'area', 'occupancy', 'important', 'location', 'from', 'to', 'closed_from', 'closed_to'];
+    $activeFilters = count(array_filter($filterFields, fn ($field) => request()->filled($field)));
 @endphp
-<form class="surface p-3 mb-4" method="get" @if($quickOnly) action="{{ route(auth()->user()->allows('tickets.all') ? 'tickets.all' : 'tickets.index') }}" @endif>
-    @if(!$quickOnly && in_array(request("quick"), ["meus", "livres", "atrasados", "hoje", "hospedes"], true))
+<form class="{{ $externalSearch ? 'rancho-filter-form mb-3' : 'surface p-3 mb-3' }}" method="get" @if($externalSearch) id="ticket-filters-form" @endif @if($quickOnly) action="{{ route(auth()->user()->allows('tickets.all') ? 'tickets.all' : 'tickets.index') }}" @endif>
+    @if(!$quickOnly && in_array(request("quick"), ["meus", "livres", "atrasados", "atencao", "hoje", "hospedes"], true))
         <input type="hidden" name="quick" value="{{ request("quick") }}">
     @endif
-    @include('search-composer', [
-        'searchId' => 'filter-q',
-        'searchLabel' => $isReportSearch ? 'Pesquisar em relatórios' : 'Pesquisa Rápida de Chamados',
-        'searchHint' => $isReportSearch ? 'Sugestões de relatórios' : 'Sugestões de chamados',
-        'searchPlaceholder' => $isReportSearch ? 'Filtre o relatório por protocolo, assunto ou local' : 'Protocolo, assunto ou palavra do relato',
-        'searchValue' => is_string(request('q')) ? request('q') : '',
-        'searchChoices' => $searchChoices,
-    ])
+    @unless($externalSearch)
+        @include('ticket-search', ['searchCompact' => true])
+    @endunless
     @unless($quickOnly)
-    <details class="queue-filters mb-0" @if(request()->filled('closed_from') || request()->filled('closed_to')) open @endif>
-    <summary>Filtro Avançado</summary>
+    <details class="queue-filters mb-0" @if(!$externalSearch && $activeFilters) open @endif>
+    <summary>@include('icon', ['icon' => 'filter']) Filtrar @if($activeFilters)<span class="rancho-filter-count">{{ $activeFilters }}</span>@endif</summary>
+    <div class="surface p-3 rancho-filter-fields">
     <div class="row g-2">
         @foreach(['sector_id'=>['Setor',$sectors], 'assignee_id'=>['Responsável',$employees], 'status'=>['Status',\App\Models\Ticket::statuses()], 'priority'=>['Prioridade',\App\Models\Ticket::PRIORITIES], 'area'=>['Área',\App\Models\Ticket::AREAS], 'occupancy'=>['Ocupação',\App\Models\Ticket::OCCUPANCY], 'important'=>['Importante',['1'=>'Sim','0'=>'Não']]] as $key => [$label,$options])
             <div class="col-6 col-md-3">
@@ -55,6 +36,7 @@
     </div>
     <button class="btn btn-outline-dark mt-3">Filtrar</button>
     <a class="btn btn-link mt-3" href="{{ url()->current() }}">Limpar</a>
+    </div>
     </details>
     @endunless
 </form>

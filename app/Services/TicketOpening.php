@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\RequestType;
 use App\Models\Ticket;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -13,34 +14,62 @@ use Throwable;
 
 class TicketOpening
 {
-    public function create(Ticket $ticket, ?RequestType $type, ?UploadedFile $photo): Ticket
+    public function create(Ticket $ticket, ?RequestType $type, ?UploadedFile $photo, ?string $offlineDevice = null, array $additionalPhotos = [], ?User $actor = null): Ticket
     {
-        $path = null;
+        $paths = [];
         try {
-            return DB::transaction(function () use ($ticket, $type, $photo, &$path) {
+            return DB::transaction(function () use ($ticket, $type, $photo, $offlineDevice, $additionalPhotos, $actor, &$paths) {
                 if ($type) {
                     $ticket->sector_id = $type->sector_id;
                     $ticket->request_type_id = $type->id;
                 }
+                $before = TicketPriority::state($ticket);
+                $guest = $ticket->origin === 'hospede';
+                if ($guest) {
+                    $ticket->important = true;
+                    $ticket->priority = TicketPriority::elevated($ticket->priority);
+                } elseif ($ticket->important || $ticket->priority !== 'media') {
+                    abort_unless($actor && TicketPriority::canManage($actor, $ticket), 403,
+                        'Somente a gestão do setor pode definir a prioridade do chamado.');
+                    if ($ticket->important) {
+                        $before['important'] = false;
+                        $ticket->priority = TicketPriority::elevated($ticket->priority);
+                    }
+                }
                 $ticket->status = 'aguardando';
-                if ($photo) {
-                    $path = $photo->store('chamados', 'local');
+                $photos = $photo ? [$photo, ...$additionalPhotos] : $additionalPhotos;
+                foreach ($photos as $attachment) {
+                    $path = $attachment->store('chamados', 'local');
                     if (!$path) {
                         throw new RuntimeException('Falha ao armazenar a foto.');
                     }
-                    $ticket->photo_path = $path;
+                    $paths[] = $path;
+                }
+                if ($paths) {
+                    $ticket->photo_path = $paths[0];
+                    if (count($paths) > 1) {
+                        $ticket->additional_photo_paths = array_slice($paths, 1);
+                    }
                 }
                 $ticket->save();
                 if ($ticket->triage_required) {
                     Operations::notifyTriage($ticket);
                 }
-                $ticket->events()->create(['user_id' => $ticket->user_id, 'action' => 'Chamado aberto']);
+                $event = $ticket->events()->make([
+                    'user_id' => $ticket->user_id, 'action' => 'Chamado aberto',
+                    'note' => $guest ? 'Prioridade automática para pedido de hóspede.' : null,
+                ]);
+                $event->offline_device = $offlineDevice;
+                $event->save();
+                if (!$guest && $ticket->important && $actor) {
+                    TicketPriority::record($actor, $ticket, $before);
+                }
 
                 return $ticket;
             });
         } catch (Throwable $exception) {
-            if ($path) {
-                Storage::disk('local')->delete($path);
+            if ($paths) {
+                Storage::disk('local')->delete($paths);
             }
             if ($exception instanceof UniqueConstraintViolationException && $ticket->submission_key) {
                 $saved = Ticket::query()->where('submission_key', $ticket->submission_key)

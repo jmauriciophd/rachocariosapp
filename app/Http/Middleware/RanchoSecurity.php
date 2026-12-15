@@ -27,7 +27,8 @@ class RanchoSecurity
             $device = $request->cookie('rancho_device');
             $fingerprint = $device ? hash('sha256', $device.'|'.$request->userAgent()) : '';
             $last = (int) $session->get('rancho.activity', 0);
-            if (!$user->active || !$fingerprint || !hash_equals((string) $session->get('rancho.device'), $fingerprint) || time() - $last >= 1200) {
+            if (!$user->active || !hash_equals($user->webCredentialStamp(), (string) $session->get('rancho.credential'))
+                || !$fingerprint || !hash_equals((string) $session->get('rancho.device'), $fingerprint) || time() - $last >= ((int) config('session.lifetime') * 60)) {
                 Log::channel('rancho_audit')->notice('session_rejected', ['user' => $user->id]);
                 Auth::logout();
                 $session->invalidate();
@@ -37,7 +38,7 @@ class RanchoSecurity
             if (!$local && $user->isAdmin() && !$session->get('rancho.verified') && !in_array($route, ['rancho.2fa', 'rancho.2fa.verify', 'logout', 'mobile.login', 'licenca.show', 'licenca.renovar'], true)) {
                 return $request->expectsJson() ? response()->json(['message' => 'Verificação em duas etapas necessária.'], 403) : redirect()->route('rancho.2fa');
             }
-            if (!in_array($route, ['admin.alerts', 'admin.health', 'rancho.sync', 'assistant.status', 'operations.notices.count'], true)) {
+            if (!in_array($route, ['admin.alerts', 'admin.health', 'rancho.sync', 'rancho.offline.prepare', 'assistant.status', 'operations.notices.count'], true)) {
                 $session->put('rancho.activity', time());
             }
         }
@@ -51,7 +52,7 @@ class RanchoSecurity
         $response->headers->set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
         $response->headers->set('Referrer-Policy', 'same-origin');
         $response->headers->set('Cache-Control', 'private, no-store');
-        if ($user && !in_array($route, ['admin.alerts', 'admin.health', 'rancho.sync', 'assistant.status', 'operations.notices.count'], true)) {
+        if ($user && !in_array($route, ['admin.alerts', 'admin.health', 'rancho.sync', 'rancho.offline.prepare', 'assistant.status', 'operations.notices.count'], true)) {
             Log::channel('rancho_audit')->info('request', [
                 'user' => $user->id, 'route' => $route, 'method' => $request->method(),
                 'ticket' => $request->route('ticket')?->id ?? null,

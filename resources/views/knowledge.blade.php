@@ -1,7 +1,6 @@
 @extends('layout')
 @section('title', 'Base de conhecimento')
 @section('content')
-<h1 class="h2">Base de conhecimento</h1>
 @php
     $searchChoices = [];
     foreach (\App\Models\KnowledgeArticle::KINDS as $kindKey => $kindLabel) {
@@ -11,10 +10,11 @@
         $searchChoices[] = [\Illuminate\Support\Str::limit($suggestedArticle->title, 50), $suggestedArticle->title, null];
     }
 @endphp
-<form method="get" class="surface p-3 mb-3">
+<header class="rancho-query-header mb-3">
+    <h1 class="h2 mb-0 rancho-query-title">Base de conhecimento</h1>
+    <form method="get" class="rancho-query-search">
     @if($kind)
         <input type="hidden" name="kind" value="{{ $kind }}">
-        <p class="small mb-2">Tipo: {{ \App\Models\KnowledgeArticle::KINDS[$kind] }} · <a href="{{ route('knowledge.index', ['q' => $term]) }}">Buscar em todos os tipos</a></p>
     @endif
     @include('search-composer', [
         'searchId' => 'knowledge-q',
@@ -24,8 +24,13 @@
         'searchValue' => $term,
         'searchMax' => 150,
         'searchChoices' => $searchChoices,
+        'searchCompact' => true,
     ])
-</form>
+    </form>
+</header>
+@if($kind)
+    <p class="small mb-2">Tipo: {{ \App\Models\KnowledgeArticle::KINDS[$kind] }} · <a href="{{ route('knowledge.index', ['q' => $term]) }}">Buscar em todos os tipos</a></p>
+@endif
 @if($manage)
     <details class="surface p-3 mb-3"><summary>Adicionar procedimento ou documento</summary>
         @include('knowledge-form', ['article' => null])

@@ -1,30 +1,41 @@
 (() => {
-    const base = new URL('../', document.currentScript.src);
-    const storageKey = 'rancho-offline:' + base.pathname;
+    const {base, storageKey, readSession, access, encrypt, decrypt, prepareSession, deviceReference} = window.RanchoOfflineStorage;
     const app = id => document.getElementById(id);
     const message = app('mensagem');
     const login = app('form-login');
     const form = app('novo-chamado');
+    const gallery = app('intake-photos');
+    const photoWidget = gallery.closest('[data-ticket-photos]');
+    const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const photosOf = draft => draft.photos ?? (draft.attachment ? [draft.attachment] : []);
+    const attachmentFile = record => new File(
+        [Uint8Array.from(atob(record.data), char => char.charCodeAt(0))],
+        record.name, {type: record.type}
+    );
     const licenseBanner = app('aviso-licenca');
     const operational = window.RanchoOfflineOperations;
-    const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     const formatter = new Intl.DateTimeFormat('sv-SE', {
         timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
     });
     let session = readSession();
+    let fallbackUrl = new URL(location.href).searchParams.has('sem-rede');
+    let serverReachable = null;
+    let probeTimer;
+    let retryAfter = 0;
+    let checkingAccess = false;
+    let loginPending = false;
+    let accessLicenseBlocked = false;
+    let expiredAccess = false;
+    let connectionVersion = 0;
+    let savingDraft = false;
+    let openingOnline = false;
+    let sentSinceOpening = false;
+    let syncNoticeUntil = 0;
     let onlineOperation = false;
     let signingOut = false;
     let screenVersion = 0;
     let editing = null;
-
-    function readSession() {
-        try {
-            return JSON.parse(localStorage.getItem(storageKey)) || null;
-        } catch {
-            return null;
-        }
-    }
 
     function saveSession(next) {
         localStorage.setItem(storageKey, JSON.stringify(next));
@@ -36,11 +47,13 @@
         message.textContent = text;
         message.hidden = !text;
         if (section !== 'cadastro') licenseBanner.hidden = true;
+        app('offline-sync').hidden = section !== 'cadastro';
     }
 
     function navigate(path) {
         const url = new URL(path, base);
-        if (location.pathname !== url.pathname) history.replaceState(null, '', url);
+        if (location.pathname !== url.pathname || (fallbackUrl && location.search)) history.replaceState(null, '', url);
+        fallbackUrl = false;
     }
 
     function block(text) {
@@ -121,79 +134,25 @@
         const headers = {'Accept': 'application/json', ...options.headers};
         if (token) headers.Authorization = 'Bearer ' + token;
         const response = await fetch(new URL('api/' + path, base), {
+            signal: AbortSignal.timeout(options.method === 'POST' ? 25000 : 4500),
             ...options, headers, credentials: 'omit', cache: 'no-store',
         });
+        if (response.status === 429) {
+            const seconds = Number(response.headers.get('Retry-After')) || 60;
+            retryAfter = Date.now() + Math.max(5, seconds) * 1000;
+        }
         return {response, data: await response.json().catch(() => ({}))};
     }
 
-    async function applySession(data, token) {
-        if (!token || !Number.isSafeInteger(data.user?.id) || !data.catalogs || !data.licenca?.code) {
-            throw Error('O servidor enviou uma sessão incompleta.');
-        }
-        const {operations, ...metadata} = data;
-        if (operations) {
-            const account = data.user.id;
-            const encrypted = await encrypt(account, operations);
-            await access('snapshots', 'readwrite', store => store.put({account, ...encrypted}, account));
-        }
-        if (signingOut) return;
-        const wall = Date.now();
-        saveSession({...metadata, token, syncedWall: wall, lastWall: wall});
-    }
-
-    const db = new Promise((resolve, reject) => {
-        const request = indexedDB.open(storageKey, 2);
-        request.onupgradeneeded = event => {
-            if (event.oldVersion < 1) {
-                request.result.createObjectStore('drafts', {keyPath: 'id'});
-                request.result.createObjectStore('keys');
-            }
-            if (event.oldVersion < 2) request.result.createObjectStore('snapshots');
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-    });
-    db.catch(() => {});
-
-    async function access(store, mode, action) {
-        const database = await db;
-        return new Promise((resolve, reject) => {
-            const transaction = database.transaction(store, mode);
-            const result = action(transaction.objectStore(store));
-            transaction.oncomplete = () => resolve(result.result);
-            transaction.onabort = () => reject(transaction.error);
-        });
-    }
-
-    async function accountKey(account) {
-        const existing = await access('keys', 'readonly', store => store.get(account));
-        if (existing) return existing;
-        const candidate = await crypto.subtle.generateKey({name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
-        try {
-            await access('keys', 'readwrite', store => store.add(candidate, account));
-            return candidate;
-        } catch (error) {
-            const winner = await access('keys', 'readonly', store => store.get(account));
-            if (winner) return winner;
-            throw error;
-        }
+    async function applySession(data, token, refresh = false) {
+        const next = await prepareSession(data, token);
+        if (signingOut || (refresh && savingDraft) || readSession()?.token !== session?.token) return false;
+        saveSession(next);
+        return true;
     }
 
     async function entries(account) {
         return (await access('drafts', 'readonly', store => store.getAll())).filter(draft => draft.account === account);
-    }
-
-    async function decrypt(draft) {
-        return JSON.parse(decoder.decode(await crypto.subtle.decrypt(
-            {name: 'AES-GCM', iv: draft.iv}, await accountKey(draft.account), draft.encrypted
-        )));
-    }
-
-    async function encrypt(account, value) {
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const encrypted = await crypto.subtle.encrypt({name: 'AES-GCM', iv},
-            await accountKey(account), encoder.encode(JSON.stringify(value)));
-        return {iv, encrypted};
     }
 
     async function fileRecord(file) {
@@ -207,64 +166,48 @@
         return {data: btoa(binary), name: file.name, type: file.type};
     }
 
-    function multipart(fields, fieldName, record) {
+    function multipart(fields, note, decoded) {
         const data = new FormData();
         for (const [key, value] of Object.entries(fields)) data.append(key, value);
-        if (record) {
-            const bytes = Uint8Array.from(atob(record.data), char => char.charCodeAt(0));
-            data.append(fieldName, new Blob([bytes], {type: record.type}), record.name);
+        if (note) {
+            if (decoded.attachment) data.append('attachment', attachmentFile(decoded.attachment));
+        } else if (decoded.photos) {
+            data.append('offline_photo_count', String(decoded.photos.length));
+            for (const photo of decoded.photos) data.append('photos[]', attachmentFile(photo));
+        } else if (decoded.attachment) {
+            // Older cached app versions saved a single attachment under this key.
+            data.append('photo', attachmentFile(decoded.attachment));
         }
         return data;
     }
 
-    async function saveDraft(snapshot, data, file, kind = 'create', protocol = null) {
-        const attachment = await fileRecord(file);
-        const encrypted = await encrypt(snapshot.user.id, {fields: data, attachment});
+    async function saveDraft(snapshot, data, files, kind = 'create', protocol = null) {
+        const revision = editing?.kind === kind && editing?.protocol === protocol ? editing : null;
+        let payload;
+        if (kind === 'note') {
+            payload = {fields: data, attachment: await fileRecord(files) ?? revision?.attachment ?? null};
+        } else {
+            const photos = [];
+            if (snapshot.access?.intake !== true) {
+                if (files.length > 5) throw Error('Selecione até 5 fotos.');
+                for (const file of files) {
+                    if (!imageTypes.has(file.type) && (file.type || !/\.(?:jpe?g|png|webp)$/i.test(file.name))) {
+                        throw Error('Escolha fotos em JPG, PNG ou WebP.');
+                    }
+                    const photo = await fileRecord(file);
+                    if (photo) photos.push(photo);
+                }
+                if (revision?.unrestoredPhotos && !photos.length) photos.push(...revision.unrestoredPhotos);
+            }
+            payload = {fields: data, photos};
+        }
+        const encrypted = await encrypt(snapshot.user.id, payload);
         if (!await check(snapshot)) return false;
         await access('drafts', 'readwrite', store => store.put({
-            id: editing?.kind === kind && editing?.protocol === protocol ? editing.id : crypto.randomUUID(), account: snapshot.user.id, kind, protocol, ...encrypted,
+            id: revision?.id ?? crypto.randomUUID(), account: snapshot.user.id, kind, protocol, ...encrypted,
         }));
         editing = null;
         return true;
-    }
-
-    function options(field, values, empty = 'Selecione') {
-        const selected = field.value;
-        field.replaceChildren(new Option(empty, ''), ...values.map(([value, label]) => new Option(label, value)));
-        if ([...field.options].some(option => option.value === selected)) field.value = selected;
-    }
-
-    function syncLocation() {
-        const fields = form.elements;
-        if (session?.access?.intake) return;
-        const location = session?.catalogs.locations.find(item => String(item.id) === fields.hotel_location_id.value);
-        if (location) {
-            fields.area.value = location.area;
-            fields.location.value = location.name;
-        }
-        fields.area.disabled = !!location;
-        fields.location.readOnly = !!location;
-        const suite = fields.area.value === 'suites';
-        app('ocupacao').hidden = !suite;
-        fields.occupancy.required = suite;
-        fields.occupancy.disabled = !suite;
-    }
-
-    function catalogs(snapshot) {
-        const data = snapshot.catalogs;
-        const intake = snapshot.access?.intake === true;
-        app('offline-advanced').hidden = intake;
-        app('offline-advanced').disabled = intake;
-        app('offline-photo').hidden = intake;
-        form.elements.photo.disabled = intake;
-        form.hidden = snapshot.access?.create === false;
-        const fields = form.elements;
-        options(fields.hotel_location_id, data.locations.map(item => [item.id, item.name]), 'Informar local manualmente');
-        options(fields.area, Object.entries(data.areas));
-        options(fields.category, Object.entries(data.categories));
-        options(fields.request_type_id, data.types.map(item => [item.id, item.name]));
-        options(fields.priority, Object.entries(data.priorities));
-        syncLocation();
     }
 
     async function list(snapshot) {
@@ -285,17 +228,25 @@
                         const decoded = await decrypt(draft);
                         const fields = decoded.fields ?? decoded;
                         if (!session || session.user.id !== draft.account || app('cadastro').hidden) return;
-                        editing = {id: draft.id, kind: draft.kind || 'create', protocol: draft.protocol ?? null};
+                        editing = {id: draft.id, kind: draft.kind || 'create', protocol: draft.protocol ?? null, attachment: decoded.attachment};
                         if (draft.kind === 'note') {
                             operational.openNote(draft.protocol, fields.note);
+                            if (decoded.attachment) show('cadastro', 'O anexo salvo será mantido se você não selecionar outro.');
                         } else {
-                            for (const [name, value] of Object.entries(fields)) {
-                                if (form.elements[name]) form.elements[name].value = value;
+                            form.reset();
+                            form.elements.title.value = fields.title ?? '';
+                            form.elements.description.value = fields.description ?? '';
+                            if (!gallery.disabled) {
+                                const photos = photosOf(decoded);
+                                if (photoWidget.dataset.photosEnhanced === 'true') {
+                                    photoWidget.dispatchEvent(new CustomEvent('rancho:photos-restore', {detail: photos.map(attachmentFile)}));
+                                } else if (photos.length) {
+                                    editing.unrestoredPhotos = photos;
+                                    show('cadastro', 'As fotos salvas serão mantidas se você não selecionar outras.');
+                                }
                             }
-                            syncLocation();
                             form.elements.title.focus();
                         }
-                        if (decoded.attachment) show('cadastro', 'Selecione novamente o anexo, se necessário.');
                     } catch {
                         show('cadastro', 'Não foi possível recuperar o rascunho.');
                     }
@@ -314,14 +265,24 @@
 
     async function openCadastro(snapshot, text = '') {
         if (!await check(snapshot)) return false;
-        catalogs(snapshot);
+        const hidePhoto = !snapshot.access?.create || snapshot.access?.intake === true;
+        if (gallery.disabled !== hidePhoto) {
+            gallery.disabled = hidePhoto;
+            if (hidePhoto) gallery.value = '';
+            photoWidget.querySelector('[data-photo-tools]').hidden = hidePhoto || photoWidget.dataset.photosEnhanced !== 'true';
+            photoWidget.querySelector('[data-photo-native]').hidden = hidePhoto || photoWidget.dataset.photosEnhanced === 'true';
+            photoWidget.dispatchEvent(new Event('rancho:photo-permission'));
+        }
         app('usuario').textContent = snapshot.user.name;
         navigate('cadastro');
         show('cadastro', text);
-        const cached = await access('snapshots', 'readonly', store => store.get(snapshot.user.id));
-        const localData = cached ? await decrypt(cached) : {};
-        if (session === snapshot && !signingOut) operational.render(localData);
+        app('offline-new-link').hidden = !snapshot.access?.create;
+        app('novo-chamado').hidden = !snapshot.access?.create;
+        app('novo-chamado').classList.toggle('d-grid', Boolean(snapshot.access?.create));
         await list(snapshot);
+        if (session === snapshot && !signingOut) {
+            document.dispatchEvent(new CustomEvent('rancho:guide-ready', {detail: {account: snapshot.user.id}}));
+        }
         return true;
     }
 
@@ -334,6 +295,8 @@
         if (response.status === 401) {
             screenVersion++;
             session = null;
+            sentSinceOpening = false;
+            syncNoticeUntil = 0;
             localStorage.removeItem(storageKey);
             form.reset();
             app('pendentes').replaceChildren();
@@ -341,33 +304,162 @@
             app('usuario').textContent = '';
             editing = null;
             navigate('login');
+            expiredAccess = true;
             show('acesso', 'O acesso deste aparelho expirou. Entre novamente.');
+            updateLoginAvailability();
             return true;
         }
         return false;
     }
 
+    function updateLoginAvailability() {
+        const ready = serverReachable === true && navigator.onLine;
+        login.querySelector('button[type="submit"]').disabled = !ready || loginPending;
+        app('offline-online-login').hidden = !ready;
+        app('offline-setup-link').hidden = !ready;
+    }
+
+    function connected() {
+        serverReachable = true;
+        operational.connectivity('online');
+        updateLoginAvailability();
+    }
+
+    function unavailable() {
+        serverReachable = false;
+        operational.connectivity('offline');
+        updateLoginAvailability();
+    }
+
+    function reconnecting() {
+        if (serverReachable !== true) operational.connectivity('reconnecting');
+    }
+
+    function scheduleProbe() {
+        clearTimeout(probeTimer);
+        if (!openingOnline && !document.hidden) {
+            probeTimer = setTimeout(refreshConnection, Math.max(5000, retryAfter - Date.now()));
+        }
+    }
+
+    async function probeAccess() {
+        if (checkingAccess || onlineOperation || loginPending) return;
+        checkingAccess = true;
+        const version = connectionVersion;
+        reconnecting();
+        try {
+            // A 401 from Laravel proves the server is reachable; it does not sign the device in.
+            const response = await fetch(new URL('sincronizacao', base), {
+                headers: {'Accept': 'application/json'}, credentials: 'same-origin', redirect: 'manual',
+                cache: 'no-store', signal: AbortSignal.timeout(4000),
+            });
+            if (version !== connectionVersion || session || signingOut || !navigator.onLine) return;
+            const data = await response.json().catch(() => null);
+            if (version !== connectionVersion || session || signingOut || !navigator.onLine) return;
+            if (response.status === 403 && data?.code === 'license_inactive') {
+                connected();
+                accessLicenseBlocked = true;
+                block(data.message);
+            } else if ((response.ok && Number.isSafeInteger(data?.user)) ||
+                ([401, 403].includes(response.status) && typeof data?.message === 'string')) {
+                connected();
+                if (expiredAccess && !document.hidden && !login.elements.login.value && !login.elements.password.value &&
+                    (response.ok || response.status === 401)) {
+                    openingOnline = true;
+                    location.replace(new URL('entrar', base).href);
+                    return;
+                }
+                if (accessLicenseBlocked) {
+                    accessLicenseBlocked = false;
+                    show('acesso');
+                }
+            } else {
+                unavailable();
+            }
+        } catch {
+            if (version === connectionVersion && !session) unavailable();
+        } finally {
+            checkingAccess = false;
+            scheduleProbe();
+        }
+    }
+
+    function refreshConnection() {
+        if (openingOnline || signingOut || document.hidden) return;
+        if (!navigator.onLine) {
+            unavailable();
+            scheduleProbe();
+            return;
+        }
+        if (Date.now() < retryAfter) {
+            scheduleProbe();
+            return;
+        }
+        if (session) synchronize();
+        else probeAccess();
+    }
+
+    function hasUnsavedFields() {
+        const note = app('offline-note');
+        return savingDraft || Boolean(editing) || (!form.hidden &&
+            Boolean(form.elements.title.value || form.elements.description.value || gallery.files.length)) ||
+            (!note.hidden && Boolean(note.elements.note.value || note.elements.attachment.files.length));
+    }
+
+    function mayReturnOnline(snapshot) {
+        return serverReachable && session === snapshot && !signingOut &&
+            navigator.onLine && !document.hidden && !hasUnsavedFields() && !document.querySelector('dialog[open]');
+    }
+
+    async function returnToOnline(snapshot) {
+        if (!mayReturnOnline(snapshot)) return;
+        // Use the existing web session; a device token must never start a browser session.
+        const web = await fetch(new URL('sincronizacao', base), {
+            headers: {'Accept': 'application/json'}, credentials: 'same-origin', redirect: 'manual',
+            cache: 'no-store', signal: AbortSignal.timeout(4500),
+        });
+        if (web.status >= 500) {
+            unavailable();
+            return;
+        }
+        const account = web.ok ? (await web.json())?.user : null;
+        if ((web.ok && account !== snapshot.user.id) || (!web.ok && web.status !== 401)) return;
+        if (syncNoticeUntil > Date.now()) {
+            await new Promise(resolve => setTimeout(resolve, syncNoticeUntil - Date.now()));
+        }
+        const drafts = await entries(snapshot.user.id);
+        if (drafts.length || !mayReturnOnline(snapshot)) return;
+
+        if (sentSinceOpening) {
+            try { sessionStorage.setItem(storageKey + ':synced-account', String(snapshot.user.id)); } catch {}
+        }
+        openingOnline = true;
+        location.replace(web.status === 401 ? new URL('entrar', base).href : base.href);
+    }
+
     async function synchronize() {
-        if (!session || !navigator.onLine || onlineOperation || signingOut) return;
+        if (!session || !navigator.onLine || onlineOperation || signingOut || savingDraft ||
+            openingOnline || Date.now() < retryAfter) return;
         onlineOperation = true;
-        operational.sync('Sincronizando…', 'primary');
         const token = session.token;
+        const version = connectionVersion;
+        reconnecting();
         try {
             const {response, data} = await api('offline/session', {}, token);
-            if (session?.token !== token || signingOut) return;
+            if (session?.token !== token || signingOut || version !== connectionVersion || !navigator.onLine) return;
+            if (response.ok || [401, 403, 429].includes(response.status)) connected();
             if (handleDenial(response, data)) return;
             if (!response.ok) {
-                operational.connectivity(false);
+                if (response.status >= 500) unavailable();
                 operational.sync('Envio pendente', 'warning');
                 return;
             }
-            operational.connectivity(true);
-            await applySession(data, token);
+            if (!await applySession(data, token, true)) return;
             const snapshot = session;
-            if (!await openCadastro(snapshot)) return;
-            let protocol;
+            if (!await openCadastro(snapshot, message.textContent)) return;
+            let sent = false;
             for (const draft of await entries(snapshot.user.id)) {
-                if (draft.error) continue;
+                if (draft.error || draft.id === editing?.id) continue;
                 if (session !== snapshot || signingOut || !await check(snapshot)) return;
                 const decoded = await decrypt(draft);
                 if (session !== snapshot || signingOut) return;
@@ -375,58 +467,63 @@
                 const note = draft.kind === 'note';
                 if (note) fields.action = 'anotar';
                 const path = note ? 'offline/chamados/' + draft.protocol + '/andamento' : 'offline/chamados';
+                operational.sync('Sincronizando…', 'primary');
                 const result = await api(path, {method: 'POST',
-                    body: multipart(fields, note ? 'attachment' : 'photo', decoded.attachment),
+                    body: multipart(fields, note, decoded),
                 }, token);
                 if (session !== snapshot || signingOut) return;
                 if (handleDenial(result.response, result.data)) return;
                 if ([403, 404, 409, 413, 422].includes(result.response.status)) {
-                    draft.error = Object.values(result.data.errors || {}).flat().join(' ') ||
-                        result.data.message || 'O servidor não aceitou este registro. Revise antes de reenviar.';
+                    draft.error = result.response.status === 413
+                        ? 'O servidor não aceitou o tamanho total das fotos. Remova algumas e tente novamente.'
+                        : Object.values(result.data.errors || {}).flat().join(' ') ||
+                            result.data.message || 'O servidor não aceitou este registro. Revise antes de reenviar.';
                     await access('drafts', 'readwrite', store => store.put(draft));
                 } else if (result.response.ok && result.data.id) {
-                    protocol = result.data.id;
                     await access('drafts', 'readwrite', store => store.delete(draft.id));
+                    sent = sentSinceOpening = true;
                 } else {
+                    if (result.response.status >= 500) unavailable();
                     show('cadastro', 'Envio pendente. O sistema tentará novamente.');
                     break;
                 }
             }
-            if (session === snapshot && !signingOut) {
-                if (protocol) {
-                    show('cadastro', 'Dados sincronizados com sucesso. Protocolo #' + protocol + '.');
-                    const refreshed = await api('offline/session', {}, token);
-                    if (refreshed.response.ok && session === snapshot && !signingOut) {
-                        await applySession(refreshed.data, token);
-                        await openCadastro(session, 'Dados sincronizados com sucesso. Protocolo #' + protocol + '.');
-                    }
-                }
-                await list(session);
-                if (!(await entries(session.user.id)).length) operational.sync('Sincronizado', 'success');
+            if (session !== snapshot || signingOut) return;
+            const remaining = await entries(snapshot.user.id);
+            if (sent) {
+                if (!remaining.length) syncNoticeUntil = Date.now() + 900;
+                show('cadastro', remaining.length ? 'Parte dos dados foi enviada. Confira os envios pendentes.'
+                    : 'Dados sincronizados com o servidor.');
+            }
+            await list(snapshot);
+            if (!remaining.length) {
+                operational.sync('Sincronizado', 'success');
+                if (serverReachable) await returnToOnline(snapshot);
             }
         } catch {
-            operational.connectivity(false);
+            unavailable();
             operational.sync('Envio pendente', 'warning');
-            if (session?.token === token && !app('cadastro').hidden) {
-                show('cadastro', 'Sem comunicação com o servidor. Os rascunhos continuam neste aparelho.');
-            }
         } finally {
             onlineOperation = false;
+            scheduleProbe();
         }
     }
 
     login.addEventListener('submit', async event => {
         event.preventDefault();
         const button = event.submitter;
-        if (signingOut || button.disabled) return;
-        button.disabled = true;
+        if (signingOut || button.disabled || !serverReachable || loginPending) return;
+        loginPending = true;
+        updateLoginAvailability();
         try {
             const body = Object.fromEntries(new FormData(login));
-            body.device_name = (navigator.userAgent || 'Navegador').slice(0, 255);
+            body.device_name = 'Aplicativo Rancho';
+            body.device_reference = deviceReference();
             const {response, data} = await api('login-token', {
                 method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
             }, null);
             if (data.code === 'license_inactive') {
+                accessLicenseBlocked = true;
                 block(data.message);
             } else if (response.ok) {
                 await applySession(data, data.token);
@@ -434,48 +531,56 @@
                 app('otp-field').hidden = true;
                 if (await openCadastro(session)) await synchronize();
             } else {
+                if (response.status >= 500) unavailable();
                 app('otp-field').hidden = data.code !== 'totp_required';
                 show('acesso', data.message || 'Não foi possível entrar.');
             }
         } catch {
-            show('acesso', 'O primeiro acesso precisa de conexão com o servidor do Rancho e armazenamento disponível.');
+            unavailable();
+            show('acesso', 'Não foi possível entrar. Tente novamente quando o Rancho estiver conectado.');
         } finally {
-            button.disabled = false;
+            loginPending = false;
+            updateLoginAvailability();
+            scheduleProbe();
         }
     });
 
-    form.elements.area.addEventListener('change', syncLocation);
-    form.elements.hotel_location_id.addEventListener('change', syncLocation);
     form.addEventListener('submit', async event => {
         event.preventDefault();
         const button = event.submitter;
         const snapshot = session;
-        if (!snapshot || signingOut || button.disabled) return;
+        if (!snapshot?.access?.create || signingOut || button.disabled || savingDraft) return;
+        savingDraft = true;
         button.disabled = true;
         try {
             if (!await check(snapshot)) return;
             const body = new FormData(form);
-            const photo = body.get('photo');
-            body.delete('photo');
-            if (!await saveDraft(snapshot, Object.fromEntries(body), photo)) return;
+            const photos = body.getAll('photos[]').filter(file => file instanceof File && file.size);
+            const fields = {title: body.get('title'), description: body.get('description'), offline_intake: '1'};
+            if (!await saveDraft(snapshot, fields, photos)) return;
             if (session !== snapshot || signingOut) return;
             form.reset();
-            syncLocation();
             show('cadastro', 'Salvo neste aparelho. Aguardando protocolo do servidor.');
             await list(snapshot);
-            await synchronize();
         } catch (error) {
             if (session === snapshot && !signingOut) show('cadastro',
-                error.message?.includes('5 MB') ? error.message : 'Não foi possível salvar. Os campos continuam preenchidos.');
+                /5 MB|5 fotos|JPG/.test(error.message || '') ? error.message : 'Não foi possível salvar. Os campos continuam preenchidos.');
         } finally {
+            savingDraft = false;
             button.disabled = false;
+            synchronize();
         }
+    });
+
+    app('offline-note-close').addEventListener('click', () => {
+        if (editing?.kind === 'note') editing = null;
     });
 
     operational.note(async (event, protocol, body) => {
         const snapshot = session;
         const button = event.submitter;
-        if (!snapshot || signingOut || !Number.isSafeInteger(protocol) || button.disabled) return;
+        if (!snapshot || signingOut || !Number.isSafeInteger(protocol) || button.disabled || savingDraft) return;
+        savingDraft = true;
         button.disabled = true;
         try {
             if (!await check(snapshot)) return;
@@ -483,11 +588,12 @@
             operational.closeNote();
             show('cadastro', 'Andamento guardado neste aparelho.');
             await list(snapshot);
-            await synchronize();
         } catch (error) {
             if (session === snapshot) show('cadastro', error.message?.includes('5 MB') ? error.message : 'Não foi possível guardar o andamento.');
         } finally {
+            savingDraft = false;
             button.disabled = false;
+            synchronize();
         }
     });
 
@@ -496,9 +602,10 @@
         signingOut = true;
         screenVersion++;
         const token = session?.token;
-        const account = session?.user.id;
         let revoked = !token;
         session = null;
+        sentSinceOpening = false;
+        syncNoticeUntil = 0;
         localStorage.removeItem(storageKey);
         form.reset();
         login.reset();
@@ -508,7 +615,6 @@
         editing = null;
         navigate('login');
         show('acesso', 'Acesso removido deste aparelho.');
-        if (account) await access('snapshots', 'readwrite', store => store.delete(account)).catch(() => {});
         try {
             if (token && navigator.onLine) {
                 const result = await api('logout-token', {
@@ -522,12 +628,20 @@
             signingOut = false;
         }
         if (!session && !revoked) show('acesso', 'Acesso removido deste aparelho. A revogação no servidor depende de conexão.');
+        refreshConnection();
     }
 
     app('sair').addEventListener('click', logout);
     app('sair-bloqueio').addEventListener('click', logout);
-    window.addEventListener('online', () => { operational.connectivity(true); synchronize(); });
-    window.addEventListener('offline', () => operational.connectivity(false));
+    app('offline-online-login').addEventListener('click', event => {
+        if (!navigator.onLine || !serverReachable) event.preventDefault();
+    });
+    window.addEventListener('online', refreshConnection);
+    window.addEventListener('offline', () => {
+        connectionVersion++;
+        unavailable();
+        scheduleProbe();
+    });
     window.addEventListener('storage', event => {
         if (event.key !== storageKey) return;
         const latest = readSession();
@@ -535,24 +649,26 @@
     });
 
     async function start() {
-        operational.connectivity(navigator.onLine);
+        updateLoginAvailability();
+        if (!navigator.onLine || fallbackUrl) unavailable();
         if (!isSecureContext || !crypto.subtle) {
-            show('bloqueio', 'Abra o endereço HTTPS do Rancho para habilitar o cadastro offline.');
+            show('bloqueio', 'Abra o endereço HTTPS do Rancho para habilitar Chamados Off-line.');
             return;
         }
         if (session?.token) {
-            if (navigator.onLine) await synchronize();
-            if (session?.token && app('cadastro').hidden && app('bloqueio').hidden) await openCadastro(session);
+            await openCadastro(session);
         } else {
             navigate('login');
-            show('acesso', navigator.onLine ? '' : 'Conecte-se ao Rancho para entrar neste aparelho pela primeira vez.');
+            show('acesso');
         }
+        refreshConnection();
         setInterval(() => { if (session && !app('cadastro').hidden) check(session); }, 15000);
-        setInterval(synchronize, 60000);
+        window.addEventListener('focus', refreshConnection);
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && session) {
-                if (!app('cadastro').hidden) check(session);
-                synchronize();
+            if (document.hidden) clearTimeout(probeTimer);
+            else {
+                if (session && !app('cadastro').hidden) check(session);
+                refreshConnection();
             }
         });
     }

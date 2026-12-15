@@ -17,18 +17,7 @@
 <section class="surface p-3">
     <h2 class="h5">Provedor</h2>
     @if($lastTest)<p role="status">{{ $lastTest }}</p>@endif
-    <form method="post" action="{{ route('assistant.settings') }}" class="row g-3 mb-3">@csrf
-        <label class="col-md-4">Provedor
-            <select class="form-select" name="provider">
-                @foreach(\App\Services\AssistantProvider::PROVIDERS as $key => $name)
-                    <option value="{{ $key }}" @selected($settings->provider === $key)>{{ $name }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label class="col-md-4">Modelo<input class="form-control" name="model" value="{{ $settings->model }}" maxlength="100"></label>
-        <label class="col-md-4">Chave do provedor externo<input class="form-control" name="secret" type="password" autocomplete="new-password" maxlength="500"></label>
-        <div><button class="btn btn-primary">Salvar configuração</button></div>
-    </form>
+    <p>Ollama local · {{ $settings->model }}</p>
     <form method="post" action="{{ route('assistant.test') }}">@csrf<button class="btn btn-outline-primary">Testar provedor atual</button></form>
 </section>
 @endsection

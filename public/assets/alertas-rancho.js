@@ -11,6 +11,7 @@ if (bell) {
     let seen = new Set();
     let loading = false;
     let alerts = [];
+    let renderedAlerts = null;
 
     try {
         const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
@@ -23,6 +24,14 @@ if (bell) {
         badge.textContent = String(unread);
         summary.setAttribute('aria-label', unread ? 'Notificações, ' + unread + ' não lidas' : 'Notificações');
         mark.disabled = unread === 0;
+        const signature = JSON.stringify(alerts);
+        if (signature === renderedAlerts) {
+            [...list.children].forEach((item, index) => {
+                item.classList.toggle('alert-unread', !seen.has(alerts[index].key));
+            });
+            return;
+        }
+        renderedAlerts = signature;
         list.replaceChildren(...alerts.map(alert => {
             const item = document.createElement('li');
             const link = document.createElement('a');
@@ -36,7 +45,10 @@ if (bell) {
             details.textContent = [alert.location, alert.date].filter(Boolean).join(' · ');
             item.classList.toggle('alert-unread', !seen.has(alert.key));
             link.append(label, title, details);
-            link.addEventListener('click', () => remember([alert.key]));
+            link.addEventListener('click', () => {
+                remember([alert.key]);
+                render();
+            });
             item.append(link);
             return item;
         }));
@@ -72,6 +84,9 @@ if (bell) {
         render();
     });
     bell.addEventListener('toggle', () => { if (bell.open) refresh(); });
+    list.addEventListener('focusout', event => {
+        if (!list.contains(event.relatedTarget)) render();
+    });
     document.addEventListener('visibilitychange', refresh);
     refresh();
     setInterval(refresh, 30000);

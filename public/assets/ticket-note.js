@@ -7,7 +7,8 @@
     const status = form.querySelector('[data-note-status]');
     const mic = control.querySelector('[data-note-mic]');
     const arrow = control.querySelector('[data-note-arrow]');
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const manualOnly = control.hasAttribute('data-manual-only');
+    const Recognition = !manualOnly && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
     let speech;
     try {
@@ -31,8 +32,10 @@
         const label = filled ? (control.dataset.noteSubmit || 'Registrar andamento') : 'Ditar relato';
         control.setAttribute('aria-label', label);
         control.title = label;
-        mic.hidden = filled;
+        mic.hidden = filled || manualOnly;
         arrow.hidden = !filled;
+        control.hidden = manualOnly && !filled;
+        fallback.hidden = !manualOnly || filled;
     };
 
     const unavailable = () => {

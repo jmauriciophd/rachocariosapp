@@ -134,15 +134,16 @@
         const button = event.submitter;
         if (form.dataset.queuing) return;
         const fields = new FormData(form);
-        if (fields.get('photo')?.size) {
+        const hasPhotos = fields.get('photo')?.size || fields.getAll('photos[]').some(file => file.size > 0);
+        if (hasPhotos) {
             if (navigator.onLine && !editing) HTMLFormElement.prototype.submit.call(form);
-            else status.textContent = 'Remova a foto para registrar pela fila. Os demais campos continuam preenchidos.';
+            else status.textContent = 'Remova as fotos para registrar pela fila. Os demais campos continuam preenchidos.';
             return;
         }
         form.dataset.queuing = '1';
         if (button) button.disabled = true;
         try {
-            const data = Object.fromEntries([...fields].filter(([name]) => !['_token', 'photo'].includes(name)));
+            const data = Object.fromEntries([...fields].filter(([name]) => !['_token', 'photo', 'photos[]'].includes(name)));
             const key = await encryptionKey();
             const iv = crypto.getRandomValues(new Uint8Array(12));
             const encrypted = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(data)));
