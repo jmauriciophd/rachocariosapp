@@ -1,4 +1,4 @@
-if (-not (Test-Path 'C:\php84\php.ini')) { Copy-Item 'C:\php84\php.ini-production' 'C:\php84\php.ini' }; notepad 'C:\php84\php.ini'
+$apache = (Get-Process httpd | Select-Object -First 1).Path; $raiz = Split-Path (Split-Path $apache); "FastCGI no Apache: $(Test-Path (Join-Path $raiz 'modules\mod_fcgid.so'))"; "PHP CGI 8.4: $(Test-Path 'C:\php84\php-cgi.exe')" 
 # Atualização do Rancho dos Canários
 
 Aplique os arquivos deste pacote sobre a instalação que já recebeu as atualizações do MVP, identidade, PWA, dashboard, prioridade de hóspedes e correção desktop.
