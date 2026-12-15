@@ -4,4 +4,7 @@ powershell.exe -NoProfile -Command "Get-CimInstance Win32_PhysicalMemory | Forma
 echo.
 pause
 
-Get-NetTCPConnection -State Listen | Where-Object { $_.OwningProcess -in (Get-Process httpd).Id } | Select-Object LocalAddress, LocalPort -Unique
+Get-NetTCPConnection -State Listen | Where-Object { $_.OwningProcess -in (Get-Process httpd).Id } | Select-Object LocalAddress, LocalPort -Unique  #PORTAS LIVESS
+
+Set-Location 'C:\xampp\htdocs\ranchoapp' -ErrorAction Stop; $env:Path = 'C:\xampp\php;' + $env:Path; composer install --no-dev --optimize-autoloader  #INSTALAR COMPOSER
+
