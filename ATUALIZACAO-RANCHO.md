@@ -1,4 +1,4 @@
-& 'C:\php84\php.exe' -v; Test-Path 'C:\php84\php8apache2_4.dll'
+[& 'C:\php84\php.exe' -v; Test-Path 'C:\php84\php8apache2_4.dll'](https://downloads.php.net/~windows/releases/archives/php-8.4.28-Win32-vs17-x64.zip)
 # Atualização do Rancho dos Canários
 
 Aplique os arquivos deste pacote sobre a instalação que já recebeu as atualizações do MVP, identidade, PWA, dashboard, prioridade de hóspedes e correção desktop.
