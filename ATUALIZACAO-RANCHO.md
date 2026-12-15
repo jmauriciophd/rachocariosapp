@@ -1,4 +1,4 @@
-Get-ChildItem 'C:\xampp\apache\conf' -Recurse -Filter *.conf | Select-String -Pattern 'LoadModule\s+php|PHPIniDir|php8apache2_4\.dll'
+& 'C:\xampp\php\php.exe' -r 'echo PHP_INT_SIZE * 8;'
 
 # Atualização do Rancho dos Canários
 
