@@ -1,3 +1,5 @@
+Get-ChildItem 'C:\xampp\apache\conf' -Recurse -Filter *.conf | Select-String -Pattern 'LoadModule\s+php|PHPIniDir|php8apache2_4\.dll'
+
 # Atualização do Rancho dos Canários
 
 Aplique os arquivos deste pacote sobre a instalação que já recebeu as atualizações do MVP, identidade, PWA, dashboard, prioridade de hóspedes e correção desktop.
