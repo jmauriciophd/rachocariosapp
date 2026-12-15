@@ -11,8 +11,8 @@
         } catch {}
     }
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    if (!window.isSecureContext || !navigator.serviceWorker ||
-        (!installed && !Object.hasOwn(settings, 'ticketScreen'))) return;
+    const canSwitchOffline = window.isSecureContext && navigator.serviceWorker &&
+        (installed || Object.hasOwn(settings, 'ticketScreen'));
 
     const notice = document.querySelector('[data-rancho-connection-notice]');
     const message = notice.querySelector('[data-rancho-connection-message]');
@@ -30,7 +30,7 @@
     document.addEventListener('input', formEdited);
     document.addEventListener('change', formEdited);
     document.addEventListener('submit', event => {
-        if ((!navigator.onLine || missedProbes >= 2) && (dirtyForms.has(event.target) || event.target.hasAttribute('data-ticket-photo-pending')) &&
+        if (canSwitchOffline && (!navigator.onLine || missedProbes >= 2) && (dirtyForms.has(event.target) || event.target.hasAttribute('data-ticket-photo-pending')) &&
             !event.target.matches('#ticket')) {
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -42,10 +42,14 @@
         if (!navigator.onLine || missedProbes >= 2) setTimeout(useOffline, 0);
     });
 
+    function hasUnsavedFields() {
+        return [...dirtyForms].some(form => form.isConnected && !form.hidden) ||
+            Boolean(document.querySelector('form[data-ticket-photo-pending]'));
+    }
+
     function useOffline() {
-        if (switching || document.hidden) return;
-        if ([...dirtyForms].some(form => form.isConnected && !form.hidden) ||
-            document.querySelector('form[data-ticket-photo-pending]')) {
+        if (!canSwitchOffline || switching || document.hidden) return;
+        if (hasUnsavedFields()) {
             message.textContent = 'Sem conexão com o Rancho. Mantive esta tela aberta para preservar o que você está preenchendo.';
             notice.hidden = false;
             return;
@@ -74,12 +78,23 @@
             const response = await fetch(settings.probe, {
                 headers: {'Accept': 'application/json'},
                 credentials: 'same-origin',
-                cache: 'no-store',
+                cache: 'no-store', redirect: 'manual',
                 signal: AbortSignal.timeout(3500),
             });
             // Authorization, license and rate-limit responses still prove the server is reachable.
             if ([502, 503, 504].includes(response.status)) throw Error('Rancho indisponível');
             missedProbes = 0;
+            if (response.status === 401 && typeof (await response.json().catch(() => null))?.message === 'string') {
+                if (switching || document.hidden || !navigator.onLine) return;
+                if (hasUnsavedFields()) {
+                    message.textContent = 'Sua sessão expirou. Mantive esta tela aberta. Copie o que você preencheu antes de entrar novamente.';
+                    notice.hidden = false;
+                    return;
+                }
+                switching = true;
+                location.replace(settings.login);
+                return;
+            }
             notice.hidden = true;
         } catch {
             missedProbes++;
@@ -93,7 +108,7 @@
     window.addEventListener('offline', useOffline);
     window.addEventListener('online', check);
     window.addEventListener('pageshow', check);
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!navigator.onLine) useOffline(); });
+    navigator.serviceWorker?.addEventListener('controllerchange', () => { if (!navigator.onLine) useOffline(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
     setInterval(check, 15000);
     check();

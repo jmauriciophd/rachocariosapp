@@ -78,9 +78,9 @@
         <script defer src="{{ asset('assets/rancho-offline-prepare.js') }}"
             data-endpoint="{{ route('rancho.offline.prepare') }}" data-account="{{ auth()->id() }}"
             data-csrf="{{ csrf_token() }}"></script>
-        <script defer src="{{ asset('assets/rancho-connection.js') }}?v=3"
+        <script defer src="{{ asset('assets/rancho-connection.js') }}?v=4"
             @if(request()->routeIs('tickets.index', 'tickets.mine', 'tickets.all', 'tickets.intake', 'tickets.create', 'tickets.show')) data-ticket-screen @endif
-            data-probe="{{ route('rancho.sync') }}" data-offline="{{ route('mobile.create') }}"></script>
+            data-probe="{{ route('rancho.sync') }}" data-login="{{ route('login') }}" data-offline="{{ route('mobile.create') }}"></script>
         <script defer src="{{ asset('assets/rancho-queue.js') }}?v=2"></script>
         @if(auth()->user()->isAdmin() || request()->routeIs('tickets.index', 'tickets.mine', 'tickets.all', 'admin.dashboard'))
             <dialog id="ticket-dialog" class="ticket-dialog" aria-labelledby="ticket-dialog-label">

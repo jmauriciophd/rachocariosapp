@@ -28,7 +28,7 @@ class RanchoSecurity
             $fingerprint = $device ? hash('sha256', $device.'|'.$request->userAgent()) : '';
             $last = (int) $session->get('rancho.activity', 0);
             if (!$user->active || !hash_equals($user->webCredentialStamp(), (string) $session->get('rancho.credential'))
-                || !$fingerprint || !hash_equals((string) $session->get('rancho.device'), $fingerprint) || time() - $last >= 1200) {
+                || !$fingerprint || !hash_equals((string) $session->get('rancho.device'), $fingerprint) || time() - $last >= ((int) config('session.lifetime') * 60)) {
                 Log::channel('rancho_audit')->notice('session_rejected', ['user' => $user->id]);
                 Auth::logout();
                 $session->invalidate();

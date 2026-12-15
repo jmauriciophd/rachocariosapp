@@ -26,6 +26,7 @@
     let checkingAccess = false;
     let loginPending = false;
     let accessLicenseBlocked = false;
+    let expiredAccess = false;
     let connectionVersion = 0;
     let savingDraft = false;
     let openingOnline = false;
@@ -303,6 +304,7 @@
             app('usuario').textContent = '';
             editing = null;
             navigate('login');
+            expiredAccess = true;
             show('acesso', 'O acesso deste aparelho expirou. Entre novamente.');
             updateLoginAvailability();
             return true;
@@ -361,6 +363,12 @@
             } else if ((response.ok && Number.isSafeInteger(data?.user)) ||
                 ([401, 403].includes(response.status) && typeof data?.message === 'string')) {
                 connected();
+                if (expiredAccess && !document.hidden && !login.elements.login.value && !login.elements.password.value &&
+                    (response.ok || response.status === 401)) {
+                    openingOnline = true;
+                    location.replace(new URL('entrar', base).href);
+                    return;
+                }
                 if (accessLicenseBlocked) {
                     accessLicenseBlocked = false;
                     show('acesso');
@@ -426,7 +434,7 @@
             try { sessionStorage.setItem(storageKey + ':synced-account', String(snapshot.user.id)); } catch {}
         }
         openingOnline = true;
-        location.replace(base.href);
+        location.replace(web.status === 401 ? new URL('entrar', base).href : base.href);
     }
 
     async function synchronize() {

@@ -187,3 +187,7 @@ Na pasta do projeto, usando a mesma configuração do site:
 Para limitar a uma lista confirmada de usuários, acrescente `--id=42 --id=43` (exemplo) tanto na simulação quanto na execução. Não presuma que os últimos IDs pertencem ao lote.
 
 O comando corrige somente números reconhecíveis gravados em texto simples. Não altera contas Master, senhas ou apelidos. Números duplicados, índices divergentes e valores que não podem ser identificados ficam para revisão. Não gere uma nova `APP_KEY`: mantenha a chave original da instalação.
+
+## Sessão de acesso da equipe
+
+A sessão web usa 72 horas de inatividade por padrão. Se o `.env` existente tiver outro valor em `SESSION_LIFETIME`, ajuste para `SESSION_LIFETIME=4320` (minutos) e rode `php artisan config:clear`. A verificação em duas etapas e o prazo do acesso offline continuam separados. Abra o app com conexão para baixar a atualização, sem limpar os dados locais.
